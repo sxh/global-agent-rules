@@ -43,6 +43,8 @@ check "sed -i is refused" 1 "$(run "sed -i '' 's/before/after/' '$scratch'")"
 check "the file is unchanged" "before" "$(command cat "$scratch")"
 check "sed --in-place is refused" 1 "$(run "sed --in-place 's/before/after/' '$scratch'")"
 check "perl -pi is refused" 1 "$(run "perl -pi -e 's/before/after/' '$scratch'")"
+check "perl -0pi is refused" 1 "$(run "perl -0pi -e 's/before/after/' '$scratch'")"
+check "the file is unchanged after perl -0pi" "before" "$(command cat "$scratch")"
 check "python from stdin is refused" 1 \
     "$(run "printf 'print(1)\\n' | python3 -")"
 

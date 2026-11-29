@@ -27,6 +27,7 @@ template, CI workflow YAML, or config — not prose the agent has to remember.
 | `scripts/prove-gate.sh` | `scripts/prove-gate.sh` | Prove a gate fails when the behaviour it guards is broken |
 | `scripts/run-suite.ts` | `scripts/run-suite.ts` | Run a suite so a failure leaves `.gate/<suite>-failures.json` behind, and so it cannot inherit the hook's `GIT_DIR` (self-contained: run it with plain `node`) |
 | `scripts/check-changed-line-coverage.ts` | `scripts/check-changed-line-coverage.ts` | Fail a diff whose added or modified lines no test executes (TypeScript/istanbul layout) |
+| `scripts/commit-ready.sh` | `scripts/commit-ready.sh` | The cheap checks before the expensive hook, in the hook's order and stopping at the first failure: new-source-has-test, the commit message (PCP and UI trailers, credential-shaped strings), formatting of the staged files only, the lint ratchet, changed-line coverage. Takes the message file `git commit -F` will be given; never reads `.git/COMMIT_EDITMSG` |
 
 The static-analysis row is stack-specific: name the tool that actually exists. For Dart/Flutter that is `flutter analyze`, not `tsc` — an ungated analyzer lets its findings accumulate and be dismissed as "pre-existing". Wire it into both the hook and CI, and assert parity (see the gate-parity test pattern).
 
@@ -119,6 +120,11 @@ verified commits the protocol asks for. The commit tier still judges **exactly w
 contains** (the staged-tree rule below), so "no commit on a red gate" means the commit tier, and
 "nothing leaves this machine unverified" means the push tier. Both tiers must be live: a project
 with no pre-push hook has moved the full gate into a hole.
+
+**Run the cheap tier immediately before committing.** `scripts/commit-ready.sh <message-file>`
+runs the checks a commit tier refuses on that cost seconds to judge — so the expensive hook runs
+once, on a change that can pass. A session that has built such a script and does not run it pays
+the full tier for the same refusal; adopting the helper is part of building it.
 
 **Commit tier (must run):** formatting, lint, type-check/analyze, the affected package suites,
 changed-line coverage, and new-source-has-test.

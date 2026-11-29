@@ -30,14 +30,15 @@
 # line to disable.
 
 # Whether these arguments request an in-place edit: `-i`, `-i.bak`, `--in-place`,
-# or a short cluster carrying `i` (perl's `-pi`, sed's `-ni`).
+# or a short cluster carrying `i` (perl's `-pi`, sed's `-ni`, perl's `-0pi`: a
+# digit may precede the letters, which the letter-only cluster test missed).
 _refuses_in_place() {
     local arg
     for arg in "$@"; do
         case "$arg" in
             --in-place*) return 0 ;;
             -i | -i*) return 0 ;;
-            -[A-Za-z]*i*) return 0 ;;
+            -[0-9A-Za-z]*i*) return 0 ;;
         esac
     done
     return 1
