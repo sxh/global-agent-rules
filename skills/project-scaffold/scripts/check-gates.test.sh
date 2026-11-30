@@ -45,6 +45,54 @@ O=/tmp/gc-o; rm -rf $O; cp -R "$A" "$O"; cd "$O"; mkdir -p scripts
 printf 'export const main = () => 0;\n' > scripts/run-suite.ts
 run "O runner without the strip" "$O" 1
 
+# --- P: the dead-code gate is recognised, and a stubbed one is not a gate ----
+# A project that adopted the unused-member checker must read as having a gate; one whose
+# `dead-code` script only echoes must not (B614).
+P=/tmp/gc-p; rm -rf $P; cp -R "$A" "$P"; cd "$P"; mkdir -p scripts
+printf 'const main = () => 0;\nexport default main;\n' > scripts/check-dead-code.ts
+node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.scripts["dead-code"]="tsx scripts/check-dead-code.ts";fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
+printf 'npm run dead-code\n' >> hooks/pre-commit
+run "P dead-code adopted" "$P" 0
+node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.scripts["dead-code"]="echo NO_DEAD_CODE";fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
+run "P stubbed dead-code" "$P" 1
+
+# --- Q: the promoted engine puts the gate in gate.config.json ---------------
+# On `sxh-quality-checks` the hooks are three-line shims and every command lives in
+# gate.config.json. Reading only the hook chain reports every gate ABSENT, which is how a
+# project following the promoted shape gets told it has no gate at all (B614).
+Q=/tmp/gc-q; rm -rf $Q; mkdir -p $Q/hooks $Q/.github/workflows; cd $Q; git init -q
+printf '#!/bin/sh\nexec npx --no-install quality-checks tier commit\n' > hooks/pre-commit
+printf '#!/bin/sh\nexec npx --no-install quality-checks tier push\n' > hooks/pre-push
+cat > package.json <<'EOF'
+{"name":"q","scripts":{"dev":"vite","format:check":"prettier --check .","lint":"eslint .","type-check":"tsc --noEmit","test":"vitest run","test:integration":"vitest run --config vitest.integration.config.ts","coverage":"vitest run --coverage","build":"vite build","smoke":"node smoke.mjs","dead-code":"tsx scripts/check-dead-code.ts"}}
+EOF
+cat > gate.config.json <<'EOF'
+{
+  "tiers": {
+    "commit": {
+      "steps": [
+        { "run": ["npm", "run", "format:check"] },
+        { "run": ["npm", "run", "lint"] },
+        { "run": ["npm", "run", "type-check"] },
+        { "run": ["npm", "run", "dead-code"] },
+        { "suites": {} }
+      ]
+    },
+    "push": [
+      { "run": ["npm", "run", "test"] },
+      { "run": ["npm", "run", "coverage"] },
+      { "run": ["npm", "run", "test:integration"] },
+      { "run": ["npm", "run", "build"] },
+      { "run": ["npm", "run", "smoke"] }
+    ]
+  }
+}
+EOF
+echo 'export default { test: { coverage: { thresholds: { lines: 95 } } } }' > vitest.config.ts
+printf 'name: gate\non: [push]\njobs:\n  g:\n    steps:\n      - run: npm run lint\n      - run: npm run coverage\n      - run: npm run build\n' > .github/workflows/gate.yml
+printf '#!/usr/bin/env bash\necho dev\n' > start.sh; chmod +x start.sh
+run "Q gate.config.json shape" "$Q" 0
+
 # --- B: stubbed + commented --------------------------------------------------
 cd $A
 node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.scripts["type-check"]="echo NO_TYPE_CHECK";fs.writeFileSync("package.json",JSON.stringify(p,null,2))'

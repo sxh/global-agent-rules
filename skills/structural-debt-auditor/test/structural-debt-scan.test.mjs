@@ -888,7 +888,7 @@ test('CLI --structural reports candidates without failing the ratio gate', () =>
         const script = new URL('../scripts/structural-debt-scan.mjs', import.meta.url).pathname;
         const run = spawnSync('node', [script, dir, '--structural', '--fail-on=0.001'], { encoding: 'utf8' });
         assert.equal(run.status, 0, 'structural findings must not fail the ratio gate');
-        assert.match(run.stdout, /Structural near-duplicates \(report-only/);
+        assert.match(run.stdout, /Structural candidates \(1 pattern\(s\); the cap judges these\)/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

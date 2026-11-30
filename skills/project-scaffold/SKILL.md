@@ -23,6 +23,7 @@ template, CI workflow YAML, or config — not prose the agent has to remember.
 | `templates/start.sh` | `start.sh` (project root, executable) | Dev entry point with process-tree teardown, so Ctrl-C cannot orphan a dev server |
 | `templates/ci.yml` | `.github/workflows/gate.yml` | The canonical gate in a pristine checkout; deploys gated to main/tags |
 | `scripts/gate-lock.sh` | `scripts/gate-lock.sh` | One gate run at a time, with nested-run detection and dead-pid reclaim |
+| `scripts/unusedMembers.ts` | `scripts/lib/unusedMembers.ts` | The compiler pass knip cannot do: a member of an exported class or interface that no production file reads. Feed its `file:Type.member` findings into the same baseline ledger as knip's exports |
 | `scripts/gate-receipt.sh` | `scripts/gate-receipt.sh` | Content-addressed proof the commit tier judged this exact staged tree |
 | `scripts/prove-gate.sh` | `scripts/prove-gate.sh` | Prove a gate fails when the behaviour it guards is broken |
 | `scripts/run-suite.ts` | `scripts/run-suite.ts` | Run a suite so a failure leaves `.gate/<suite>-failures.json` behind, and so it cannot inherit the hook's `GIT_DIR` (self-contained: run it with plain `node`) |
@@ -51,8 +52,10 @@ gate is live or explicitly excluded; exit 1 lists the gaps.
 It resolves the real hook chain: `hooks/pre-commit`, `.husky/pre-commit`, whatever
 `git config core.hooksPath` points at, or `.git/hooks/pre-commit` — then follows the scripts those
 invoke (a hook that only calls `./runTests.sh` is a gate; the gates live in that file, two levels
-deep including package.json scripts). `DEBUG_CORPUS=1` dumps the resolved text when a result looks
-wrong.
+deep including package.json scripts). When the project runs the promoted engine, the hooks are
+three-line shims, so the checker also reads `gate.config.json` and follows its commands — the
+config is the gate there, not the hook. `DEBUG_CORPUS=1` dumps the resolved text when a result
+looks wrong.
 
 Regression suite: `bash scripts/check-gates.test.sh` (16 project shapes, asserting the exit codes).
 
@@ -131,6 +134,27 @@ changed-line coverage, and new-source-has-test.
 **Push tier (must run):** every suite at the coverage threshold (**95%**), integration tests
 against real collaborators, e2e where a client seam exists, and build + smoke for a project with
 a build pipeline.
+
+**Dead code is a gate, not a preference.** A method implemented, unit-tested and never called
+passes every one of the gates above: the suite is green because the test is the only caller, and
+dependency-cruiser judges boundaries rather than reachability. A project with an exported type
+and a test suite can ship a no-op that a green gate certifies (the `SpeciesStrategy.getBaseSpeed`
+defect, 2026-11-29). So:
+
+- Vendor `scripts/unusedMembers.ts` into `scripts/lib/` and add one entry point that unions its
+  findings with knip's `exports`/`types`/`enumMembers` into a baseline file (JSON list of
+  `file:name` keys). Growth fails; an entry that no longer occurs also fails, so the ledger can
+  only shrink by deleting code.
+- Run it in the **commit tier** as well as the push tier. A push-only dead-code check lets a
+  session that never pushed leave unused exports on main for the next session to find.
+- A test reference is not usage. That is the whole point of the member pass; do not "fix" a
+  finding by adding a test that calls it.
+- A deliberately kept seam (a port kept for a planned consumer, recorded in an ADR) is listed in
+  the baseline; the ADR is the note saying who will consume it. Everything else is deleted.
+
+`check-gates.sh` reports `dead-code` as ACTIVE once the project ships the machinery (a knip
+config or `scripts/check-dead-code.ts`) and the hook chain or `gate.config.json` runs it; a
+project with neither reads N/A, because the tool is stack-specific (knip covers JS/TS).
 
 For desktop apps (Electron, Tauri, etc.) and web apps, unit tests alone are not sufficient. The
 smoke test must verify:

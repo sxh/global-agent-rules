@@ -175,6 +175,7 @@ build_corpus() {
   : > "$SEEN"
   add_hook "$hook_file"
   add_hook "$push_file"
+  add_gate_config
   # The suite runner is part of the chain: a hook that calls `tsx scripts/run-suite.ts` gates
   # through it, so its own text is the evidence for the gate it implements — the git-environment
   # strip. Without this a project that puts the strip in the runner reads as not having it at all.
@@ -182,6 +183,37 @@ build_corpus() {
     printf '##SRC:file:scripts/run-suite.ts\n' >> "$CORPUS"
     strip_comments scripts/run-suite.ts >> "$CORPUS"
   fi
+}
+
+# On the promoted engine (`sxh-quality-checks`) the hooks are three-line shims and every gate
+# command lives in gate.config.json, so the hook chain contains no gate text at all. Reading the
+# config and following the same references is what makes that shape judgeable; without it every
+# gate reads ABSENT and the checker tells a gated project it has no gate (B614).
+add_gate_config() {
+  [ -f gate.config.json ] || return 0
+  command -v node >/dev/null 2>&1 || return 0
+
+  local cmds
+  cmds="$(node -e '
+    const c = require("./gate.config.json");
+    const out = [];
+    (function walk(v) {
+      if (Array.isArray(v)) {
+        if (v.length && v.every((x) => typeof x === "string")) out.push(v.join(" "));
+        else v.forEach(walk);
+      } else if (v && typeof v === "object") {
+        Object.values(v).forEach(walk);
+      }
+    })(c);
+    process.stdout.write(out.join("\n"));
+  ' 2>/dev/null)" || return 0
+  [ -n "$cmds" ] || return 0
+
+  printf '##SRC:config:gate.config.json\n' >> "$CORPUS"
+  printf '%s\n' "$cmds" >> "$CORPUS"
+  printf '%s\n' "$cmds" | grep -oE "$REF_RE" | sort -u | while IFS= read -r t; do
+    follow_ref "$t" 1
+  done
 }
 
 add_hook() {
@@ -250,6 +282,13 @@ applicable() {
         || [ -f electron/main.js ] || [ -f tauri.conf.json ] \
         || [ -f vite.config.ts ] || [ -f webpack.config.js ] \
         || scan_corpus 'smoke' >/dev/null 2>&1 ;;
+    # Dead-code detection is stack-specific: knip covers JS/TS and nothing equivalent is promoted
+    # for other stacks. Applicable once a project ships the machinery (a knip config or the check
+    # entry point), so having the checker but never wiring it reads ABSENT rather than N/A.
+    dead-code)
+      [ -f knip.json ] || [ -f knip.jsonc ] || [ -f .knip.json ] \
+        || grep -q '"knip"' package.json 2>/dev/null \
+        || [ -f scripts/check-dead-code.ts ] ;;
     *)
       return 0 ;;
   esac
@@ -381,6 +420,7 @@ echo "  GATE         STATE      DETAIL"
 check_gate format     'prettier|format:check|gleam format|dart format|--check-format' "formatting check"
 check_gate lint       'eslint|npm run lint|ktlint|clippy|npm run dep-check'            "linter"
 check_gate type-check 'type-check|typecheck|tsc|dart analyze|mypy'                     "type checker (never stubbed)"
+check_gate dead-code  'check-dead-code|knip|dead-code'                                 "exported symbols and unused members have a consumer"
 check_gate tests      'vitest|jest|npm test|npm run test|gleam test|mvn test|pytest'   "full test suite"
 check_gate git-env    'env -u GIT_DIR|gitFreeEnv|GIT_ENV_KEYS'                         "suites run without the hook's git environment"
 check_gate integration 'integration'                                                   "integration tests against real collaborators (datastore/IdP/HTTP)"
