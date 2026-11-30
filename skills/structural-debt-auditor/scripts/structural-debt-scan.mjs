@@ -648,8 +648,8 @@ function skipQuoted(src, index) {
     return src.length;
 }
 
-/** The index just after the `}` matching the `{` at [open], or -1. */
-function matchBrace(src, open) {
+/** The index of the [closeCh] matching the [openCh] at [open], or -1. */
+function matchDelimiter(src, open, openCh, closeCh) {
     let depth = 0;
     for (let i = open; i < src.length; i += 1) {
         const ch = src[i];
@@ -659,14 +659,185 @@ function matchBrace(src, open) {
             i = skipBlockComment(src, i) - 1;
         } else if (ch === '"' || ch === "'" || ch === '`') {
             i = skipQuoted(src, i) - 1;
-        } else if (ch === '{') {
+        } else if (ch === openCh) {
             depth += 1;
-        } else if (ch === '}') {
+        } else if (ch === closeCh) {
             depth -= 1;
             if (depth === 0) return i;
         }
     }
     return -1;
+}
+
+/** The index of the `}` matching the `{` at [open], or -1. */
+function matchBrace(src, open) {
+    return matchDelimiter(src, open, '{', '}');
+}
+
+const IDENT_START = /[A-Za-z_$]/;
+const IDENT_CHAR = /[\w$]/;
+/** Calls after the receiver's own: `Object.values(X).filter().map()` has 2. */
+const MIN_CHAIN_CALLS = 2;
+/** A list shorter than this is data, not a copied vocabulary. */
+const MIN_LIST_ITEMS = 3;
+const LIST_ITEM = /^(?:["'][^"'\n]*["']|[-+]?\d+(?:\.\d+)?|[A-Za-z_$][\w$]*)$/;
+const CHAIN_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
+
+function skipSpaces(src, i) {
+    let j = i;
+    while (j < src.length && /\s/.test(src[j])) j += 1;
+    return j;
+}
+
+/** The end of the identifier at [i], or [i] when there is none. */
+function identifierEnd(src, i) {
+    if (!IDENT_START.test(src[i] ?? '')) return i;
+    let j = i + 1;
+    while (j < src.length && IDENT_CHAR.test(src[j])) j += 1;
+    return j;
+}
+
+/** The end of a member access (`a.b.c`) that is not yet a call, or null. */
+function receiverEnd(src, start) {
+    let i = identifierEnd(src, start);
+    if (i === start) return null;
+    for (;;) {
+        const dot = skipSpaces(src, i);
+        if (src[dot] !== '.') return i;
+        const nameStart = skipSpaces(src, dot + 1);
+        const nameEnd = identifierEnd(src, nameStart);
+        if (nameEnd === nameStart) return i;
+        i = nameEnd;
+    }
+}
+
+/**
+ * A call chain over one source: `Object.values(SPECIES_RULES).filter(…).map(…)`.
+ * [receiver] is the text before its call and [source] its argument, so two
+ * chains count as the same derivation only when they read the same source;
+ * [methods] are the calls that follow, which is what repeats.
+ */
+function readCallChain(src, start) {
+    const head = receiverEnd(src, start);
+    if (head === null) return null;
+    const paren = skipSpaces(src, head);
+    if (src[paren] !== '(') return null;
+    const close = matchDelimiter(src, paren, '(', ')');
+    if (close === -1) return null;
+
+    const receiver = normalize(src.slice(start, paren));
+    const source = normalize(src.slice(paren + 1, close));
+    // A zero-argument call builds a value (`z.number()`); only a call that reads
+    // something is a derivation of a source, which is what can be repeated.
+    if (source.length === 0) return null;
+    const methods = [];
+    let i = close + 1;
+    for (;;) {
+        const dot = skipSpaces(src, i);
+        if (src[dot] !== '.') break;
+        const nameStart = skipSpaces(src, dot + 1);
+        const nameEnd = identifierEnd(src, nameStart);
+        const callOpen = skipSpaces(src, nameEnd);
+        if (nameEnd === nameStart || src[callOpen] !== '(') break;
+        const callClose = matchDelimiter(src, callOpen, '(', ')');
+        if (callClose === -1) break;
+        methods.push(src.slice(nameStart, nameEnd));
+        i = callClose + 1;
+    }
+    if (methods.length < MIN_CHAIN_CALLS) return null;
+    return { receiver, source, methods, end: i, sample: `${receiver}(${source}).${methods.join('.')}` };
+}
+
+/** Every call chain over one source in [src], with the chain's end to skip past. */
+function extractCallChains(src, file) {
+    const chains = [];
+    for (let i = 0; i < src.length; i += 1) {
+        const ch = src[i];
+        if (ch === '/' && src[i + 1] === '/') {
+            i = skipLineComment(src, i) - 1;
+            continue;
+        }
+        if (ch === '/' && src[i + 1] === '*') {
+            i = skipBlockComment(src, i) - 1;
+            continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+            i = skipQuoted(src, i) - 1;
+            continue;
+        }
+        if (!IDENT_START.test(ch)) continue;
+        const chain = readCallChain(src, i);
+        if (chain === null) continue;
+        chains.push({ ...chain, file });
+        i = chain.end - 1;
+    }
+    return chains;
+}
+
+/** A flat list literal of simple items — a vocabulary that can be copied. */
+function extractListLiterals(src, file) {
+    const lists = [];
+    for (let i = 0; i < src.length; i += 1) {
+        const ch = src[i];
+        if (ch === '/' && src[i + 1] === '/') {
+            i = skipLineComment(src, i) - 1;
+            continue;
+        }
+        if (ch === '/' && src[i + 1] === '*') {
+            i = skipBlockComment(src, i) - 1;
+            continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+            i = skipQuoted(src, i) - 1;
+            continue;
+        }
+        if (ch !== '[') continue;
+        const close = matchDelimiter(src, i, '[', ']');
+        if (close === -1) continue;
+        const items = src.slice(i + 1, close).split(',').map((item) => item.trim());
+        if (items.length >= MIN_LIST_ITEMS && items.every((item) => LIST_ITEM.test(item))) {
+            lists.push({ key: items.join(','), sample: src.slice(i, close + 1), file });
+        }
+        i = close;
+    }
+    return lists;
+}
+
+/** Groups entries that repeat [key] within one file into candidate groups. */
+function repeatedInFile(entries, keyOf, describe) {
+    const groups = new Map();
+    for (const entry of entries) {
+        const key = `${entry.file}\u0000${keyOf(entry)}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(entry);
+    }
+    return [...groups.entries()]
+        .filter(([, group]) => group.length >= 2)
+        .map(([key, group]) => describe(key, group));
+}
+
+/** Two or more derivations of one source in the same file. */
+function parallelDerivations(chains) {
+    return repeatedInFile(chains, (chain) => `${chain.receiver}(${chain.source})`, (key, group) => ({
+        pattern_signature: `parallel_${simpleHash(key)}`,
+        kind: 'parallel-derivation',
+        files: [group[0].file],
+        sample: group[0].sample,
+        reason:
+            `${group.length} call chains over ${group[0].receiver}(${group[0].source}) in one file — ` +
+            'one derivation written repeatedly (a shared helper should derive each shape once)',
+    }));
+}
+
+/** The same list literal written into two lists of one file. */
+function repeatedLists(lists) {
+    return repeatedInFile(lists, (list) => list.key, (key, group) => ({
+        pattern_signature: `list_${simpleHash(key)}`,
+        kind: 'repeated-list',
+        files: [group[0].file],
+        sample: group[0].sample,
+        reason: `${group.length} copies of one list literal in one file — a second vocabulary the other code cannot read`,
+    }));
 }
 
 /** The end of an expression-bodied declaration (`=> ...;`). */
@@ -936,6 +1107,8 @@ export function scanStructural(
     { excludeTestFiles = true, excludedSignatures = [], gitignore, skippedDirectories } = {},
 ) {
     const blocks = [];
+    const chains = [];
+    const lists = [];
     const ignore = gitignore ?? createGitignore(rootDir);
     const skipped = skippedDirectories ?? new Map();
     walk(
@@ -958,6 +1131,10 @@ export function scanStructural(
             }
             blocks.push(...extractStructuralBlocks(src, file));
             if (ext === '.tsx' || ext === '.jsx') blocks.push(...extractJsxBlocks(src, file));
+            if (CHAIN_EXTENSIONS.has(ext)) {
+                chains.push(...extractCallChains(src, file));
+                lists.push(...extractListLiterals(src, file));
+            }
         },
         ignore,
         skipped,
@@ -978,42 +1155,39 @@ export function scanStructural(
     const excludedSamplePatterns = excludedSignatures
         .filter((entry) => typeof entry.sample_pattern === 'string' && exclusionAppliesTo(entry, 'structural'))
         .map((entry) => ({ pattern: new RegExp(entry.sample_pattern), reason: entry.reason }));
-    const candidates = [];
-    const downgraded = [];
+
+    const groups = [];
     for (const group of byKey.values()) {
         if (group.length < 2) continue;
         const signature = group[0].tokens.join(' ');
-        const patternSignature = `structural_${group[0].tokens.length}_${simpleHash(signature)}`;
-        const sample = group[0].sample ?? '';
-        const files = [...new Set(group.map((block) => block.file))];
-        if (excludedSignatureReasons.has(patternSignature)) {
-            downgraded.push({
-                pattern_signature: patternSignature,
-                kind: 'downgraded',
-                files,
-                sample,
-                reason: excludedSignatureReasons.get(patternSignature),
-            });
-            continue;
-        }
-        const excludedBySample = excludedSamplePatterns.find((entry) => entry.pattern.test(sample));
-        if (excludedBySample !== undefined) {
-            downgraded.push({
-                pattern_signature: patternSignature,
-                kind: 'downgraded',
-                files,
-                sample,
-                reason: excludedBySample.reason,
-            });
-            continue;
-        }
-        candidates.push({
-            pattern_signature: patternSignature,
+        const tokens = group[0].tokens.length;
+        groups.push({
+            pattern_signature: `structural_${tokens}_${simpleHash(signature)}`,
             kind: group[0].kind ?? 'structural-duplicate',
-            files,
-            sample,
-            reason: `structurally identical block (${group[0].tokens.length} tokens) in ${group.length} places — likely a missing shared helper`,
+            files: [...new Set(group.map((block) => block.file))],
+            sample: group[0].sample ?? '',
+            reason: `structurally identical block (${tokens} tokens) in ${group.length} places — likely a missing shared helper`,
         });
+    }
+    groups.push(...parallelDerivations(chains), ...repeatedLists(lists));
+
+    const candidates = [];
+    const downgraded = [];
+    for (const group of groups) {
+        if (excludedSignatureReasons.has(group.pattern_signature)) {
+            downgraded.push({
+                ...group,
+                kind: 'downgraded',
+                reason: excludedSignatureReasons.get(group.pattern_signature),
+            });
+            continue;
+        }
+        const excludedBySample = excludedSamplePatterns.find((entry) => entry.pattern.test(group.sample));
+        if (excludedBySample !== undefined) {
+            downgraded.push({ ...group, kind: 'downgraded', reason: excludedBySample.reason });
+            continue;
+        }
+        candidates.push(group);
     }
     return { candidates, downgraded, skippedDirectories: [...skipped.values()] };
 }
@@ -1092,7 +1266,7 @@ function main(argv) {
         }
         if (structural && result.structuralCandidates?.length > 0) {
             console.log(
-                `\nStructural near-duplicates (report-only, ${result.structuralCandidates.length} pattern(s)):`
+                `\nStructural candidates (${result.structuralCandidates.length} pattern(s); the cap judges these):`
             );
             for (const c of result.structuralCandidates) {
                 console.log(`\n[${c.pattern_signature}] ${c.reason}`);

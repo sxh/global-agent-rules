@@ -48,6 +48,19 @@ node ~/.config/opencode/skills/structural-debt-auditor/scripts/structural-debt-s
   `generated_plugin_registrant.dart`) are excluded as non-source. Any scanned extension still without
   an extractor is surfaced under `unsupportedExtensions` rather than silently ignored.
 - Reports a **duplication ratio** (duplicated declarations / total) and a per-candidate list with `pattern_signature`, files, and reason.
+- **Parallel derivations (report class, counts toward `--max-structural`).** Comparing declarations
+  and blocks misses the same *expression* written repeatedly. The scan also reports two
+  classes per file, for `.ts/.tsx/.js/.jsx/.mjs/.cjs`:
+  - `parallel-derivation` — two or more call chains whose receiver reads the same source and
+    which then apply at least two calls each, e.g. `Object.values(SPECIES_RULES).filter(…).map(…)`
+    written three times. The receiver text and its argument are the key, so
+    `Object.values(OTHER_RULES)…` is not the same derivation; a zero-argument call (`z.number()`)
+    builds a value rather than deriving one, so it is not a candidate.
+  - `repeated-list` — the same flat list literal of three or more simple items written into two
+    lists of one file, e.g. a spell vocabulary copied beside the list a lookup reads.
+  Candidates are reported, not proven: verify each at the source (same shape, same ownership)
+  before consolidating. A rules-data table whose rows happen to share a four-name class list is
+  data, not a missing helper — record it in the exclusion registry with that reason.
 - `--fail-on N` exits 1 when ratio ≥ N — the gate.
 
 **Ratchet rule (same as coverage):** once you set a threshold, never lower it. When the gate fails, investigate the rise and unify — do not relax the number. A rising ratio is the early warning that replaces "we keep finding one small problem."
