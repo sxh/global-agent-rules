@@ -124,6 +124,10 @@ contains** (the staged-tree rule below), so "no commit on a red gate" means the 
 "nothing leaves this machine unverified" means the push tier. Both tiers must be live: a project
 with no pre-push hook has moved the full gate into a hole.
 
+An extraction a lint cap forces is **new code** to the changed-line gate: the statements move into
+the diff, so a branch that was uncovered but never diffed now fails the commit. Write the extracted
+branches' tests in the same edit, not in a follow-up.
+
 **Run the cheap tier immediately before committing.** `scripts/commit-ready.sh <message-file>`
 runs the checks a commit tier refuses on that cost seconds to judge — so the expensive hook runs
 once, on a change that can pass. A session that has built such a script and does not run it pays

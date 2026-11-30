@@ -9,12 +9,13 @@ description: Analyze the current session to identify lessons learned and record 
 
 Analyze the work done in the current conversation context to extract lessons learned — both positive and negative — and record them at the right layer, to prevent recurrence of defects, reinforce good practices, and keep the always-loaded prompt small.
 
-The four destinations:
+The five destinations:
 
 - **`docs/incidents.md`** — the default. Tool gotchas and dated findings. Not loaded into the prompt; retrieved by grep when a class of problem recurs.
 - **Contract (`AGENTS.md` in the shared config)** — only rules that apply every turn, cannot be enforced mechanically, and are non-obvious. Hard budget: 200 lines.
 - **Skills** — standards and playbooks that apply when a situation arises.
 - **Mechanisms** — hooks, lint rules, CI gates, scripts. The preferred destination for any recurring failure class; prose is the last resort.
+- **MONITOR** — a real finding that does not yet justify its own cost. Record the principle in the incidents store with an explicit **trigger** (the observation that would escalate it), put nothing in the tracker, and re-check the trigger in the next retrospective's Effectiveness Audit. A monitor verdict that recurs past its trigger becomes a mechanism proposal, not another monitor. Forcing every finding into "build it" or "capture a task" is how a retrospective manufactures infrastructure work nobody asked for.
 
 ### Paths and integrations
 
@@ -110,6 +111,7 @@ If a finding does not generalize to a principle that would prevent a different c
   - **MECHANISM** — can be enforced by a hook, lint rule, gate, or CI check. Do not write prose; emit a backlog item instead.
   - **CONTRACT** — must hold every turn, cannot be enforced mechanically, and is non-obvious. All three must hold; the contract file states this admission test.
   - **SKILL** — a situational standard or playbook. Patch the relevant skill.
+  - **MONITOR** — a real finding whose cost is not yet justified: record it as an incident entry whose body carries the trigger that would escalate it, capture no task, and re-check the trigger next retrospective. This is a legitimate verdict, not a deferral to be re-argued.
   - **INCIDENT** — everything else. This is the default destination: `docs/incidents.md`.
 - Then check coverage _within that destination_: search for the same **principle**, not the same wording. Two entries may have different titles but the same governing idea.
   - Already covered: **do not add a new entry.** Propose a refinement that clarifies scope (a sentence, or this session's example).
@@ -151,6 +153,7 @@ Before presenting the summary, audit the previous retrospective's outputs. This 
 - **Report every incident entry that names outstanding work**, with its age: verify the work is still open in whichever tracker owns it, and that the entry's rule is not actually enforced. An entry carrying a per-project tracker id is itself a finding when this store is shared, because that id cannot be resolved from another project — describe the work instead. A dangling reference (item closed or dismissed) is the finding — resolve or drop the entry. The tracker is the single place open work lives; an incident entry must not park unbuilt enforcement as prose.
 - **Verify every `[ENFORCED]` claim** by reading the covering artefact: the hook exists and is not stubbed, the lint rule is configured, the CI job triggers, the test is present, and the guard is **loaded in the context it protects** (a function sourced only from `.zshrc` is absent from a non-interactive shell, so its self-test must exercise the real entry point, not an explicit `source`). A gate that has been disabled or removed since the claim is a finding.
 - **Check recurrence** — for each documented failure class, state whether it occurred again since the entry's date. Recurrence means the documentation did not change behaviour: require the mechanism (backlog item), do not write another entry.
+- **Re-check each MONITOR trigger** — for every entry recorded as a monitor verdict, state whether its trigger has been observed. Observed means it is now a mechanism proposal with a measured cost; not observed means it stays a monitor, and it is not re-argued from scratch.
 - **Flag leaks** — any entry asserting a rule with no mechanism and no status tag. Resolve each as enforcement, `[EXPIRED]`, or a justified knowledge entry.
 - **Report the audit** in the summary under its own heading, before the proposed changes.
 
@@ -196,6 +199,10 @@ the source project]
 1. [Actionable task 1 — e.g., "Add NOT NULL constraint to products.url"]
 2. [Actionable task 2 — e.g., "Set up automated schema validation in precommit hook"]
 ...
+
+### Monitoring
+[Findings recorded with a trigger instead of a task: the principle, why it does not justify its cost yet,
+and the observation that would escalate it next time.]
 
 ### Duplicate / Stale Entry Check
 [Notes on existing similar content, entries to update or remove]
@@ -288,6 +295,13 @@ Speed is a first-class finding, not a closing note:
 - The retrospective must state whether the previous session's speed fixes landed. If a cost recurs after a recorded fix, the finding is that the fix failed, and it escalates to a mechanism.
 
 ### Backlog Generation
+
+**Judge each item on cost/benefit before writing it down.** A mechanism proposal states its cost (files and
+lines touched, what it adds to every commit or run) and the failure it has prevented or would prevent. A
+proposal with no observed failure behind it, or whose cost exceeds the time it saves, is a MONITOR verdict,
+not a task — capture it as an incident entry with its trigger instead. The objective is a clear
+retrospective, not an empty backlog and not a productive-looking one: an item that is cheap and prevents a
+failure that already happened gets built; an item that guards a failure nobody has seen gets watched.
 
 For each finding from the Five Whys or Positive Amplification Analysis, decide whether it should become a backlog item:
 
