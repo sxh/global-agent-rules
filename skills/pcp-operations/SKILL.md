@@ -127,6 +127,13 @@ If a project provides a commit helper that closes the task itself (for example
 `scripts/commit.sh`), use it instead of `pcp_done` — or make it accept a task that `pcp_done` has
 already closed; do not run one and then expect the other to close the same task.
 
+**Check which order the project actually supports before the first close.** A session banner that
+says "close with `pcp_done` before its commit" and a skill that says "let the helper close it" can
+both be half-right: on 2026-12-01 `pcp_done` cleared the stack and the helper's own close step then
+refused with "No active PCP task to close", forcing the no-trailer commit path. Read the helper's
+close step (`scripts/close-pcp-task.ts` or the configured `commit.taskClose.command`) and follow
+the order it tolerates — or, when it is your project, make it idempotent so both orders succeed.
+
 That helper closes the **active task**, so it is not a general-purpose commit: a docs, config or
 state commit that does not deliver the task will close it anyway and advance the queue. Use plain
 `git commit -F <file>` for those, with no `PCP-Task` trailer (2026-11-26: an ADR commit closed a

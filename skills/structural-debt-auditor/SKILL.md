@@ -17,6 +17,7 @@ This skill is **ours**: written for this project by its agent, owned and maintai
 
 - The script here (`scripts/structural-debt-scan.mjs`) is the source of truth. A project that gates on it vendors a copy (for example `scripts/lib/structural-debt-scan.mjs`, pinned by `structural-debt-scan.lock.json`) because CI has no home directory to read; the copy must stay **byte-identical**, and a behavioural "parity test" between the two is a symptom of drift, not a safeguard.
 - A bug in the scanner — a report that outgrows a pipe buffer before stdout drains, an option one copy honours and the other ignores — is **ours to fix here first**, then re-vendor. Never treat it as an upstream constraint.
+- **Every edit to the script here is a re-vendor in the same change.** The lock pins a `sha256`, so a consumer's parity test fails the moment this file changes and blocks *every* commit in any project that has not re-vendored — the drift is invisible until someone commits there (rpg_combat_tool, 2026-12-01: an exclusion-matcher fix left its vendored copy and lock stale, and the matcher nobody had re-run refused the next unrelated commit). After editing, copy the file over each consumer's vendored path, move both hashes in its lock, and re-run the scan there to confirm the ratio did not move.
 - Project-specific policy (exclusions, thresholds, which classes the gate counts) belongs in the project's data files and flags, not in a patched copy of this script.
 
 ## When to Run
