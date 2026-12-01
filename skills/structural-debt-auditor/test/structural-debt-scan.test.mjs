@@ -214,6 +214,42 @@ test('excluded signatures do not contribute to the duplication ratio', () => {
     }
 });
 
+test('an exclusion matches any member sample, not only the first file', () => {
+    // The group's display sample comes from the first file by path; an
+    // exclusion keyed on a shape the second file starts with must still apply,
+    // or adding a member silently re-surfaces a group excluded since it formed.
+    const method = (name) => [
+        'class A {',
+        `  void ${name}() {`,
+        '    setState(() {',
+        '      final tabs = [..._tabs];',
+        '      tabs[_activeTab] = playerTabToggle(_active, card, visible, defaults: _defaults);',
+        '      _tabs = tabs;',
+        '    });',
+        '    unawaited(_persist());',
+        '  }',
+        '}',
+        '',
+    ].join('\n');
+    const dir = makeFixture({
+        'lib/a.dart': method('alpha'),
+        'lib/b.dart': method('beta'),
+    });
+    try {
+        const result = scanDuplication(dir, {
+            includeStructural: true,
+            excludedSignatures: [{ sample_pattern: '^void beta\\(\\)$', reason: 'independent value classes' }],
+        });
+        assert.equal(result.candidates.length, 0, 'the group must be downgraded, not reported');
+        assert.ok(
+            result.downgraded.some((c) => c.kind === 'downgraded'),
+            'expected the group in downgraded',
+        );
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('CLI loads .structural-debt-exclusions.json from the scanned directory by default', () => {
     const dir = makeFixture({
         'src/a.ts': 'export const handler = (e) => e;',

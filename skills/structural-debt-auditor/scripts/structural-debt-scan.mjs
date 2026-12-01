@@ -1166,6 +1166,7 @@ export function scanStructural(
             kind: group[0].kind ?? 'structural-duplicate',
             files: [...new Set(group.map((block) => block.file))],
             sample: group[0].sample ?? '',
+            samples: [...new Set(group.map((block) => block.sample ?? ''))],
             reason: `structurally identical block (${tokens} tokens) in ${group.length} places — likely a missing shared helper`,
         });
     }
@@ -1182,7 +1183,13 @@ export function scanStructural(
             });
             continue;
         }
-        const excludedBySample = excludedSamplePatterns.find((entry) => entry.pattern.test(group.sample));
+        // An exclusion matches if ANY member of the group starts with the
+        // excluded shape: keying on group[0].sample alone made the verdict
+        // depend on which file sorted first, so adding a fifth value class
+        // re-surfaced a group that had been excluded since its first member.
+        const excludedBySample = excludedSamplePatterns.find((entry) =>
+            (group.samples ?? [group.sample]).some((sample) => entry.pattern.test(sample)),
+        );
         if (excludedBySample !== undefined) {
             downgraded.push({ ...group, kind: 'downgraded', reason: excludedBySample.reason });
             continue;

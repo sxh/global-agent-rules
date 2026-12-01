@@ -35,6 +35,16 @@ Backlog state is what `pcp_backlog` / `pcp_status` return. An id seen in `events
 already be promoted or closed, so never cite the event log as a current backlog item; check the
 status tool before naming one.
 
+## A UI task names its sibling before it starts
+
+Before proposing a task that changes a screen or widget, name the sibling surface that already
+renders the same concept and say whether this task reuses it or extracts it first — the line the
+commit trailer will repeat (`UI-Inventory: …`, format in `pcp-plan-sprint`). The trailer is the
+fallback for a plan that skipped the question, not the plan itself: on 2026-12-01 the PF2e tab
+strip was given its own drop highlight while the card panel already had `PlayerDropZone` with an
+all-zones-lit drag state, and only the user's "reuse!" produced the extraction — after the
+bespoke version had shipped and failed in use.
+
 ## Start the task before the first edit
 
 A task must be active before the first code edit, not minted alongside the closing commit. If
