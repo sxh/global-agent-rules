@@ -3,52 +3,70 @@
 Relocated and corrected from `AGENTS.md` (branch `refactor/agent-layers`, 2026-09-09).
 This is a human-facing machine document, not agent instructions.
 
-## Current state (verified 2026-09-09)
+## Current state (verified 2026-12-03): Obsidian panels run OpenCode 2
 
-### OpenCode server for Obsidian (port 14096)
-- Managed by the **OpenCodeServer login item**, not launchd:
-  `~/Applications/OpenCodeServer.app` — a shell script that syncs the V1 config mirror, reads the
-  keys, then execs `~/opencode-v1/bin/opencode serve --port 14096 --cors app://obsidian.md`
-  (pinned to OpenCode **1.19.6** — see the next section).
-- The old launchd plist (`~/Library/LaunchAgents/com.opencode.server.plist`) was
-  **deleted** — it crash-looped against the login item's port and could not read the Keychain.
-- Why a login item: Obsidian is a GUI app and does not inherit `.zshrc` environment
-  variables, and the app-bundle approach sidesteps TCC/iCloud access issues.
-- **API keys are single-sourced from the macOS Keychain** — service `opencode-server`,
-  accounts `deepseek` and `mimo`. Both `~/.zshrc` and the login-item script read them via
-  `security find-generic-password -s opencode-server -a <account> -w`. Rotate with:
-  `security add-generic-password -s opencode-server -a deepseek -w '<new>' -U`
-- The Obsidian plugin's **autoStart must stay disabled in all three vaults** — otherwise it
-  spawns a second server on the same port without the Keychain-injected keys.
-- Restart: kill the opencode PID listening on 14096, then `open ~/Applications/OpenCodeServer.app`.
-- Verify the running process actually has the key:
-  `ps eww -p $(pgrep -f "opencode.*14096" | head -1) | tr ' ' '\n' | grep DEEPSEEK`
+### Three vaults, one V2 server each
 
-### The server is pinned to OpenCode 1 (1.19.6) — do not point it at 2.x
-Decision 2026-11-20. The Obsidian panel is the **only** consumer of this server (software work
-uses the CLI against the 2.3.2 background service), so one V1 server replaces the old setup.
-- **Why pinned:** `opencode-obsidian` 0.2.1 — still the latest release — speaks only the V1 HTTP
-  API (`POST /session`, `/session/:id/message`, `/session/:id/prompt_async`). An OpenCode 2
-  server serves a different API (`/api/*` behind Basic auth) and answers **405** to every V1
-  call, so every send from the panel failed. Upstream: `mtymek/opencode-obsidian` issue #74,
-  fix sits in unmerged PR #75 (needs a `<webview>` + localStorage seeding, not an iframe).
-- **Binary:** `~/opencode-v1/bin/opencode` (1.19.6, unzipped from the GitHub release asset
-  `opencode-darwin-arm64.zip`). Not npm -g: the global prefix is `/opt/homebrew`, so it would
-  clobber Homebrew's 2.3.2 symlink. 1.19.6 rather than the 1.17.15 backup because the dual-shell
-  `plugins/pcp.ts` needs an object-entrypoint-capable V1 (≥1.18.29).
-- **Config mirror:** V1 refuses to start on the shared `~/.config/opencode/opencode.json` — the
-  V2-only `permissions` key is a hard error ("V2 permissions are not supported by OpenCode V1").
-  The launcher exports `XDG_CONFIG_HOME=~/opencode-v1/xdg`, and `~/opencode-v1/sync-config.sh`
-  rebuilds `~/opencode-v1/xdg/opencode/` at every launch: `opencode.json` = live config with
-  `permissions` and `experimental.todo` stripped, everything else symlinked to
-  `~/.config/opencode` (AGENTS.md, skills, agent, commands, plugins, pcp, node_modules) so it
-  cannot go stale. `OPENCODE_CONFIG` / `OPENCODE_CONFIG_DIR` are **ignored** by 1.19.6's
-  validation — the XDG redirect is what works.
-- **Verify:** `curl -s http://127.0.0.1:14096/global/health` → `{"healthy":true,"version":"1.19.6"}`.
-  A 2.x server answers that path with the SPA as `200 text/html`, so check the version field, not
-  the status code.
-- **Undo** (only if a V2-capable plugin ships): point the launcher's `exec` back at
-  `/opt/homebrew/bin/opencode` and drop the `XDG_CONFIG_HOME` + sync lines.
+- Plugin: **opencode-obsidian 0.3.0** — the fork release `romor001/opencode-obsidian` v0.3.0
+  (prebuilt main.js / manifest.json / styles.css). It is upstream 0.2.1 with the unmerged
+  PR #75 folded in: 2.x route scheme, HTTP Basic on `/api/*`, `<webview>` + localStorage
+  credential seeding, and `node:http` calls to dodge renderer CORS.
+- Installed in CthulhuVault, ForgottenRealmsVault, HorrorOnTheOrientExpressVault. The other
+  vaults (ObsidianBase, Terminus, TheGifted) have no plugin.
+- Settings per vault (`<vault>/.obsidian/plugins/opencode-obsidian/data.json`):
+  `serverMode: "own"`, ports **14098 / 14099 / 14100**, `hostname: 127.0.0.1`,
+  `autoStart: true`, `opencodePath: /opt/homebrew/bin/opencode`, `vaultFocus: true`,
+  `injectWorkspaceContext: false`.
+- `autoStart: true` is now correct — the plugin derives the server password itself and hands
+  it to the process. The old "autoStart must stay off" rule belonged to the V1 login-item
+  arrangement and no longer applies.
+- Password: derived deterministically from the hostname and port, and exported to the spawned
+  server as `OPENCODE_SERVER_PASSWORD`. A server left over from a previous session is adopted
+  when it carries the same value, so a stale process does not cause a 401/port clash.
+- Health check: `curl -s -u opencode:<pw> http://127.0.0.1:14098/api/info` → JSON with
+  `version: 2.3.2`. Without auth it answers **401**. `/global/health` does not exist in 2.x
+  (it falls through to the SPA as `200 text/html`), so never judge liveness by a 200 there.
+- Sessions: `POST /api/session {"title":…, "location":{"directory":"<vault>"}}`; the web app
+  route is `/server/<base64url(serverURL)>/session/<id>`. `GET /session/<id>` on a 2.x server
+  returns raw JSON, not the app.
+- The servers are children of Obsidian: they start when the vault loads and exit with
+  Obsidian. No daily restart job exists any more; if a panel misbehaves, press Cmd-R in that
+  vault window (that reloads the vault and re-spawns the server).
+- Rollback per vault: `~/opencode-obsidian-backup/<vault>-0.2.1-<date>/` holds the four 0.2.1
+  files (`main.js`, `manifest.json`, `styles.css`, `data.json`). Restore them and reload the
+  vault to return that one vault to V1 — but the V1 binary is no longer on disk, so a rollback
+  also needs `opencode-v1` reinstated (GitHub release 1.19.6, `opencode-darwin-arm64.zip`).
+- Keys: the macOS Keychain entries (service `opencode-server`, accounts `deepseek` and `mimo`)
+  stay — `~/.zshrc` still reads the DeepSeek key from there for the provider config.
+
+### Retired 2026-12-03: the 1.19.6 server on port 14096
+
+- Why V1 existed: plugin 0.2.1 spoke only the V1 API (`POST /session`,
+  `/session/:id/message`); a 2.x server answers 405 to all of it (upstream issue #74, fix in
+  unmerged PR #75).
+- Why it was retired: its per-directory instance cache could end up permanently dead —
+  `/agent`, `/provider`, `/command`, `/skill` returned `499` with an empty body in ~2 ms while
+  `/config` and `/session` still answered 200. Only a process restart cleared it, and the
+  plugin re-created it at Obsidian start, so the panel failed at random. Fresh instances of
+  the same directory on a clean server were fine, which ruled out the vault, the paths and
+  the keys.
+- Removed: the `OpenCodeServer` login item (System Settings entry deleted),
+  `~/Applications/OpenCodeServer.app`, `~/opencode-v1/` (binary + XDG config mirror + sync
+  script), the `com.steve.opencode.daily-restart` LaunchAgent,
+  `~/.hermes/scripts/opencode_server_daily_restart.sh`, and the port-14096 listener.
+- Kept deliberately: `~/.opencode/bin/opencode` (the 1.x curl install, still first on PATH
+  behind the `opencode` alias in `.zshrc`) — that is the CLI rollback, not part of the
+  Obsidian stack.
+
+### Historical: the V1 pin (2026-11-20 → 2026-12-03, removed)
+
+The panel was pinned to OpenCode 1.19.6 for two weeks because `opencode-obsidian` 0.2.1 spoke
+only the V1 HTTP API while OpenCode 2 serves `/api/*` behind Basic auth and answers 405 to
+every V1 call. V1 would not start on the shared config (the V2-only `permissions` key is a hard
+error), so it ran from `~/opencode-v1/` with `XDG_CONFIG_HOME=~/opencode-v1/xdg` and a
+`sync-config.sh` that rebuilt the mirror at each launch. All of that was deleted on 2026-12-03
+when the fork build made V2 viable; the reasoning is preserved above and in the
+`obsidian` skill's `references/opencode-server-troubleshooting.md`.
 
 ### Local models — ABANDONED (decision, 2026-10-05)
 - **Decision:** local inference is abandoned on this machine. User's words: "Local does not
