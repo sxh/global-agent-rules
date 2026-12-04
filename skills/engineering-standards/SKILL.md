@@ -88,6 +88,16 @@ Security rules for all projects:
 
 ### Zero Tolerance for Errors and Warnings
 
+**Correctable warnings are errors — fix them, do not schedule them.** A warning that can be fixed today
+is a defect with a delay on it: a deprecated action or runtime, a dependency on an API its owner has
+announced it will remove, a tool telling you the next major will break you. Treat it as an error the
+moment it appears, in the run that surfaced it. We do not wait for the platform to convert it into a
+failure, because by then it is a broken build and a scramble rather than a five-minute change
+(2026-12-04: GitHub began forcing Node 20 actions onto Node 24; the warning had been in every run for
+months and was read as cosmetic). If a warning genuinely cannot be fixed, record why and when it must
+be revisited — "it still runs" is not a disposition. Mechanism: gate output, including warnings, is
+read in full after every run, and a correctable one becomes work in that session.
+
 Cosmetics matter. All executions and builds must be free of **both errors and warnings**. If developers come to expect errors and warnings they will start to ignore things that matter. The only solution is to maintain a clean environment:
 - **Builds must be clean** - No warnings during compilation, bundling, or any build step
 - **Tests must be clean** - No warnings in test output, no deprecated API usage
