@@ -33,6 +33,22 @@ printf 'name: gate\non: [push]\njobs:\n  g:\n    steps:\n      - run: npm run li
 printf '#!/usr/bin/env bash\necho dev\n' > start.sh; chmod +x start.sh
 run "A conforming app" "$A" 0
 
+# --- R: the browser boot gate is recognised once adopted --------------------
+# A jsdom suite runs in Node, where a Node-style `global` exists and the shell never
+# mounts; a project that ships the wrapper template must run it in its push tier.
+R=/tmp/gc-r; rm -rf $R; cp -R "$A" "$R"; cd "$R"; mkdir -p e2e scripts
+printf 'export default { testDir: "./e2e" };\n' > playwright.config.ts
+printf 'import { test } from "@playwright/test";\ntest("boots", async ({ page }) => { await page.goto("/"); });\n' > e2e/boot.spec.ts
+printf '#!/usr/bin/env bash\nnpx --no-install playwright test --config playwright.config.ts\n' > scripts/run-web-browser.sh
+chmod +x scripts/run-web-browser.sh
+printf '#!/usr/bin/env bash\n./scripts/run-web-browser.sh\n' > hooks/pre-push
+run "R browser gate adopted" "$R" 0
+
+# The wrapper without the invocation is a gap, not N/A: the project adopted the gate's shape
+# but nothing runs it.
+printf '#!/usr/bin/env bash\necho no gate\n' > hooks/pre-push
+run "R browser wrapper without the gate" "$R" 1
+
 # --- N/O: the promoted suite runner carries the git-environment strip ---------
 # `git commit` exports GIT_DIR/GIT_INDEX_FILE, so a fixture that `git init`s a temp repo commits
 # to THIS one (2026-11-24). A project that adopted the suite-runner template must be recognised

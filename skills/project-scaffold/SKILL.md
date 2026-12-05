@@ -17,7 +17,8 @@ template, CI workflow YAML, or config — not prose the agent has to remember.
 |---|---|---|
 | `sxh-quality-checks` (published) | `npm i -D sxh-quality-checks` + `gate.config.json` | The shared gate engine as a dependency: tier commands, affected-suite selection, lock, receipt and the hermetic fake kit — prefer this over a second copy of the templates below once a second app needs the same gate |
 | `templates/pre-commit` | `hooks/pre-commit`, then into `.git/hooks/` | The commit tier: format, lint, type-check, affected suites, changed-line coverage, generated-artefact freshness, FFI guard, plus stale-build cleanup on rename/delete |
-| `templates/pre-push` | `hooks/pre-push`, then into `.git/hooks/` | The push tier: full suites at the coverage threshold, integration, e2e, build + smoke |
+| `templates/pre-push` | `hooks/pre-push`, then into `.git/hooks/` | The push tier: full suites at the coverage threshold, integration, e2e, build + smoke, and the browser boot gate where a client ships to a browser |
+| `templates/web-browser-gate.sh` + `templates/playwright.config.ts` + `templates/web-boot.spec.ts` | `scripts/run-web-browser.sh`, `playwright.config.ts`, `e2e/` | The browser boot gate: build the client, then load the production bundle in headless Chrome and fail on a page error or a screen that never appears. A jsdom suite runs in Node, where a Node-style `global` exists and the shell never mounts, so it cannot prove the browser target (provenance: `rpg_combat_tool`, 2026-12-05) |
 | `templates/commit-task.sh` | `scripts/commit-task.sh` | Stage → preflight → affected suites → changed-line coverage → receipt → commit, in that order |
 | `templates/post-commit` | `hooks/post-commit`, then into `.git/hooks/` | Commit audit trail; records each commit and flags `--no-verify` bypasses |
 | `templates/start.sh` | `start.sh` (project root, executable) | Dev entry point with process-tree teardown, so Ctrl-C cannot orphan a dev server |
@@ -57,11 +58,13 @@ three-line shims, so the checker also reads `gate.config.json` and follows its c
 config is the gate there, not the hook. `DEBUG_CORPUS=1` dumps the resolved text when a result
 looks wrong.
 
-Regression suite: `bash scripts/check-gates.test.sh` (16 project shapes, asserting the exit codes).
+Regression suite: `bash scripts/check-gates.test.sh` (20 project shapes, asserting the exit codes).
 
 Applicability is inferred from the project's shape: `smoke` applies only where a dev server or
-desktop shell exists, `ffi-guard` only to Gleam projects, and a repository with no build manifest
-is treated as a non-code repository whose only required gate is its own (docs/config check).
+desktop shell exists, `browser` only once a project ships the Playwright artefacts (a
+`playwright.config.*` or `scripts/run-web-browser.sh`), `ffi-guard` only to Gleam projects, and a
+repository with no build manifest is treated as a non-code repository whose only required gate is
+its own (docs/config check).
 
 A gate that is deliberately absent must be **recorded, not assumed** — `.gates-exclusions` in the
 project root:

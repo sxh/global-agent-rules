@@ -289,6 +289,12 @@ applicable() {
       [ -f knip.json ] || [ -f knip.jsonc ] || [ -f .knip.json ] \
         || grep -q '"knip"' package.json 2>/dev/null \
         || [ -f scripts/check-dead-code.ts ] ;;
+    # The browser boot gate applies once a project ships its wrapper (the template's copy
+    # step) or already invokes one: a jsdom suite runs in Node and cannot see a runtime that
+    # throws before the client mounts. A bare Playwright config used for other tests is not
+    # adoption, so it stays N/A rather than becoming a new gap.
+    browser)
+      [ -f scripts/run-web-browser.sh ] || scan_corpus 'run-web-browser|playwright test' >/dev/null 2>&1 ;;
     *)
       return 0 ;;
   esac
@@ -427,6 +433,7 @@ check_gate integration 'integration'                                            
 check_gate coverage   'coverage|c8 |kover|jacoco|--check-coverage'                     "coverage at the configured threshold"
 check_gate build      'npm run build|gleam build|mvn |gradle|vite build|tsc --build'   "production build"
 check_gate smoke      'smoke'                                                          "app builds, launches, renders"
+check_gate browser    'run-web-browser|playwright test'                               "the built client boots in a browser"
 check_gate ffi-guard  '@external'                                                      "FFI requires explicit authorisation"
 
 # --- Coverage threshold must live in the tool config, not in prose or in the hook ---
@@ -480,6 +487,7 @@ if [ -n "$ci_files" ]; then
     ci_hit 'coverage|--check-coverage|kover|jacoco'         coverage
     ci_hit 'npm run build|gleam build|vite build|mvn |gradle' build
     ci_hit 'smoke'                                          smoke
+    ci_hit 'playwright|run-web-browser'                     browser
     printf '  %-12s %-10s %s%s\n' "ci" "PRESENT" "$(basename "$f")" "${covered:- — no gate steps detected}"
     rm -f "$ci_corpus"
     CORPUS="$main_corpus"
