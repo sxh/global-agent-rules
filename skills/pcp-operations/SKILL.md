@@ -143,6 +143,13 @@ The fallback path writes `.opencode/pcp/` state *after* `git commit` returns, so
 run in the same command can still show a clean tree even though the task was auto-closed. Re-check
 `git status` (and `pcp_status`) a moment later before concluding that no state change occurred.
 
+**A helper's "Closed <task>" line is provisional until the gate passes.** When the commit tier
+runs the close step before its suites and coverage, the engine prints the close and then restores
+the state if the tier fails (2026-12-05: it printed `Closed T1236`, the tier refused, and
+`stack.json` still held the task active; the next commit omitted `--task` on the strength of the
+line, so the task stayed open until `pcp_done` and a state commit). After a failed tier, read
+`stack.json` before deciding whether the task closed, and re-pass `--task` on the retry.
+
 A **subtask** is subject to the same rule and pops back to its parent only when closed: call
 `pcp_done` before its commit. A subtask commit carries no `PCP-Task` trailer, so nothing pops it and
 it lingers on the stack as the current task (2026-10-16) — recover by calling `pcp_done`, which
