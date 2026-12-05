@@ -62,6 +62,11 @@ node ~/.config/opencode/skills/structural-debt-auditor/scripts/structural-debt-s
   Candidates are reported, not proven: verify each at the source (same shape, same ownership)
   before consolidating. A rules-data table whose rows happen to share a four-name class list is
   data, not a missing helper — record it in the exclusion registry with that reason.
+- **A parallel mechanism can hide in two differently shaped reads of one table.** The scan compares
+  declarations, call chains and literals, so two repository methods that answer the same concept with
+  different return shapes — a top-level folder list beside a folder-with-counts listing — report zero.
+  When a session adds a query beside an existing one, verify at the source that one concept is not
+  served twice; treat a zero ratio on such a session as a false negative, not a clean bill.
 - `--fail-on N` exits 1 when ratio ≥ N — the gate.
 
 **Ratchet rule (same as coverage):** once you set a threshold, never lower it. When the gate fails, investigate the rise and unify — do not relax the number. A rising ratio is the early warning that replaces "we keep finding one small problem."

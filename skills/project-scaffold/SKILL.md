@@ -23,6 +23,7 @@ template, CI workflow YAML, or config — not prose the agent has to remember.
 | `templates/post-commit` | `hooks/post-commit`, then into `.git/hooks/` | Commit audit trail; records each commit and flags `--no-verify` bypasses |
 | `templates/start.sh` | `start.sh` (project root, executable) | Dev entry point with process-tree teardown, so Ctrl-C cannot orphan a dev server |
 | `templates/ci.yml` | `.github/workflows/gate.yml` | The canonical gate in a pristine checkout; deploys gated to main/tags |
+| `templates/deploy-smoke.sh` | `scripts/smoke.sh` + a deploy-job step and a scheduled workflow | The post-deploy authenticated check: the deployed app must answer a real request through its auth boundary before a deploy counts, and hourly afterwards. A deploy is done when this passes, not when `wrangler deploy` returns (provenance: `rpg_prep_tool`, 2026-12-05) |
 | `scripts/gate-lock.sh` | `scripts/gate-lock.sh` | One gate run at a time, with nested-run detection and dead-pid reclaim |
 | `scripts/unusedMembers.ts` | `scripts/lib/unusedMembers.ts` | The compiler pass knip cannot do: a member of an exported class or interface that no production file reads. Feed its `file:Type.member` findings into the same baseline ledger as knip's exports |
 | `scripts/gate-receipt.sh` | `scripts/gate-receipt.sh` | Content-addressed proof the commit tier judged this exact staged tree |
