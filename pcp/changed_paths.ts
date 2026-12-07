@@ -18,12 +18,21 @@ export function porcelainPath(line: string): string | null {
   return unquoted.length === 0 ? null : unquoted;
 }
 
+/** The task-state directory PCP writes on every call. */
+const isPcpState = (path: string): boolean =>
+  path === ".opencode/pcp" || path.startsWith(".opencode/pcp/");
+
 /**
  * Files the working tree has changed, repo-relative.
  *
  * The PCP flow closes a task before committing it, so the staged and untracked work
  * is the task's diff at the moment either guard asks. A directory this cannot read
  * (no git, no repo) yields nothing: the guards never refuse on a guess.
+ *
+ * PCP's own bookkeeping is dropped: `pcp_capture` and `pcp_done` write it themselves,
+ * so it is never "code this task opened", and its filenames collide with ordinary
+ * prose — `events.jsonl`'s stem matched the word "events" in a backlog item and
+ * refused a legitimate capture (2026-12-07).
  */
 export function changedPaths(dir: string): string[] {
   try {
@@ -34,7 +43,8 @@ export function changedPaths(dir: string): string[] {
     return output
       .split("\n")
       .map(porcelainPath)
-      .filter((name): name is string => name !== null);
+      .filter((name): name is string => name !== null)
+      .filter((name) => !isPcpState(name));
   } catch {
     return [];
   }

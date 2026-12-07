@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -47,4 +47,23 @@ test('lists what a real repo has changed, including untracked files', () => {
 
 test('reports nothing where git cannot read the directory, rather than guessing', () => {
   assert.deepEqual(changedPaths(path.join(tmpdir(), 'not-a-repo-000000000000')), []);
+});
+
+test('ignores the PCP bookkeeping the guards themselves write', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'changed-paths-state-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(path.join(dir, 'kept.txt'), 'one\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'base'], { cwd: dir });
+    writeFileSync(path.join(dir, 'kept.txt'), 'two\n');
+    mkdirSync(path.join(dir, '.opencode', 'pcp'), { recursive: true });
+    writeFileSync(path.join(dir, '.opencode', 'pcp', 'events.jsonl'), '{}\n');
+
+    // The state file's stem is "events"; prose naming "events" must not be able to
+    // refuse a capture because the tool wrote its own log.
+    assert.deepEqual(changedPaths(dir).sort(), ['kept.txt']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
