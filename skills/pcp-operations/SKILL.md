@@ -24,6 +24,14 @@ and one turned out to be an investigation with no known cause rather than a fix.
 before loading is what keeps a task's title honest; discovering it mid-task makes the plan
 wrong rather than the item stale.
 
+A **data dependency** is the same check one level deeper: when an item's acceptance needs a value
+the surface does not hold — an edit control whose clamp needs a maximum only the sheet or the
+bestiary supplies, a write that needs a resolved profile — name the resolving item and order it
+first. A parity audit logs behaviour gaps from the *rendered* screens, so the missing plumbing
+behind them stays invisible until the item is attempted: on 2026-12-08 an encounter HP/initiative
+item needed stat-block resolution that was a separate backlog item, and the sprint was reordered
+rather than approximating the clamp.
+
 If the work appears done, verify it against the current code and dismiss or close the item
 rather than redoing it. For user-visible behavior, "verify" means reproduce the outcome on
 every named surface (screen, card, dialog), not just confirm the call exists and the unit
