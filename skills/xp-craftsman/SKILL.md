@@ -72,6 +72,7 @@ Every rule in this skill derives from these five values. When you are unsure wha
 - If a test fails unexpectedly, stop and revert.
 - **Backtracking Safety:** If asked to revert or redo an implementation, ALWAYS preserve the reproduction test(s) created to prove the defect. Never delete evidence of a bug unless specifically instructed to discard the test.
 - **Instrument Before Iterating:** When a user reports that a fix did not resolve the issue, do NOT make additional speculative changes. Add instrumentation (e.g., `io.println`, `console.log`) at each step of the suspected code path, collect the runtime output, and report the evidence before proposing a new fix. Serial guessing is a known failure pattern — the prescribed countermeasure is to gather empirical data first.
+- **Multi-surface audits use parallel read-only subagents:** when comparing two implementations, or auditing many screens against a spec, dispatch one read-only subagent per surface with a fixed finding schema (behaviour / evidence on each side / class / fix shape) and synthesise — a serial read of N surfaces exhausts a session.
 
 ## 6. Design Philosophy
 - **YAGNI:** No "just-in-case" code.

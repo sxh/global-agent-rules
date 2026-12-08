@@ -246,6 +246,18 @@ the LSP variance rule.
 See the `design-by-contract` skill for the LSP criterion and the backend
 translation.
 
+### A Parity Claim Is an Assertion Diff, Not a File List
+
+When one client is being ported to another (a Flutter app to a web app), a screen
+is "ported" only when every user-observable behaviour its **Dart test asserts** is
+reproduced on the new client — proven by comparing assertions, not by a
+replacement file existing. A checklist that names source files per row, or reads
+one build method, marks a screen Ported while its behaviour is missing: a test-
+assertion comparison across six surfaces once found 53 gaps on rows all marked
+Ported. Do not derive a row's status from the file tree; derive it from the test
+bodies, and keep a per-screen audit (behaviour, evidence both sides, class) as
+the instrument.
+
 ### Coverage Strategy
 
 **Focus on line coverage only** — Branch, function, and statement coverage are secondary metrics. Line coverage is the primary measurable target.
