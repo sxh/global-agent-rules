@@ -31,3 +31,9 @@ test('the commit hook releases a closing task', () => {
   assert.match(hooks(), /isClosing\(/);
   assert.match(hooks(), /releaseTask\(/);
 });
+
+test('the commit hook only releases on a commit in the state’s own repo', () => {
+  // B042: `git -C other-repo commit` must not release this project's closing task.
+  assert.match(hooks(), /commitTargetDir\(/);
+  assert.match(hooks(), /sameRepo\(/);
+});

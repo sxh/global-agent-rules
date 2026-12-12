@@ -125,7 +125,10 @@ advances the queue. That is why the commit message, `pcp_handoff` and `pcp_captu
 after the close — before this phase existed, closing the task first disarmed the write guard
 and refused exactly the writes the closing commit needs. `pcp_status` shows the task as
 `← closing (commit pending)`. A second `pcp_done` releases it without a commit, for a task
-that changed no file. (Mechanism: `pcp/lifecycle.ts` `markClosing` / `releaseTask`,
+that changed no file. The release is scoped to the repo that owns the state: a `git -C <other>`
+commit, or a `cd` into another repo before committing, leaves the task closing — so cross-repo
+work closes its task *after* the code commit, in the state's repo. (Mechanism:
+`pcp/lifecycle.ts` `markClosing` / `releaseTask`, `pcp/commit_repo.ts` `sameRepo`,
 `pcp/hooks.ts` after-tool.)
 
 As a fallback — when `pcp_done` was not called — a `git commit` auto-closes the active task

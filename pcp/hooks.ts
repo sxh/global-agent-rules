@@ -26,6 +26,7 @@ import { commitTrailerSource, parsePcpTaskRef } from "./commit_ref.js";
 import { closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import { isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
+import { commitTargetDir, sameRepo } from "./commit_repo.js";
 import { decideAutoCreate } from "./task_flow.js";
 import { isBashTool, isWriteTool } from "./tool_classify.js";
 import { applyUnplannedEditWarning, unplannedEditRefusal } from "./unplanned_edit.js";
@@ -244,6 +245,17 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
         if (!/git\s+commit/.test(cmd)) return null;
 
         const dir = await deps.sessionDir(sessionID);
+
+        // B042: a commit in another repo is not this project's commit. `git -C other-repo
+        // commit` used to release the session project's closing task because only the session
+        // directory was consulted; the state's repo has to be the one that committed.
+        const target = commitTargetDir(cmd, dir);
+        if (!sameRepo(target, dir)) {
+          console.log(
+            `[PCP] commit targets ${target}, not this project's repo; leaving state unchanged`,
+          );
+          return null;
+        }
 
         // B042: a task closed by pcp_done is released by its closing commit. The commit
         // landed, so the slot advances now — the task stays active until this point so the
