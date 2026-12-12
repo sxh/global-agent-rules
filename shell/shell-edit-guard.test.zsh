@@ -21,14 +21,35 @@ check() {
     fi
 }
 
+check_contains() {
+    local label="$1" needle="$2" haystack="$3"
+    if [[ "$haystack" == *"$needle"* ]]; then
+        print "ok   $label"
+    else
+        print -u2 "FAIL $label (missing: $needle; got: $haystack)"
+        failures=$((failures + 1))
+    fi
+}
+
 scratch="$(mktemp)"
 print "before" >"$scratch"
 repo="$(mktemp -d)"
-trap 'rm -f "$scratch"; rm -rf "$repo"' EXIT
+fakebin="$(mktemp -d)"
+trap 'rm -f "$scratch"; rm -rf "$repo" "$fakebin"' EXIT
+
+# Stand-ins so a case that gets *past* the guard cannot run the real gate.
+printf '#!/bin/sh\necho gate-ran\n' >"$fakebin/quality-checks"
+printf '#!/bin/sh\necho npx-ran\n' >"$fakebin/npx"
+chmod +x "$fakebin/quality-checks" "$fakebin/npx"
 
 run() {
     zsh -c "source '$GUARD'; $1" >/dev/null 2>&1
     print $?
+}
+
+# The refusal's text, with the guarded command's own stdout discarded.
+run_stderr() {
+    zsh -c "source '$GUARD'; $1" 2>&1 >/dev/null
 }
 
 # The tracked-path rule resolves the target against the shell's working
@@ -104,6 +125,26 @@ check "tee writing a tracked file is refused" 1 \
     "$(run_in "$repo" "print after | tee tracked.txt")"
 check "the tracked file is unchanged after tee" "before" "$(command cat "$repo/tracked.txt")"
 check "tee to /dev/null still works" 0 "$(run "print after | tee /dev/null")"
+
+# A gate command's output is its evidence. A pipe keeps the last command's status
+# and drops nothing that was printed *before* the pipe, but reading it through
+# `tail` hides both from the reader — and the rule "never pipe a gate command"
+# was violated about ten times in one session to save context (B777).
+GATE_PATH="export PATH='$fakebin':\$PATH;"
+check "a gate command run bare is allowed" 0 \
+    "$(run "$GATE_PATH quality-checks tier commit")"
+check "a piped gate command is refused" 1 \
+    "$(run_stderr "$GATE_PATH quality-checks tier commit | cat" | command grep -c 'refused: piped gate command')"
+check "a piped gate command through npx is refused" 1 \
+    "$(run_stderr "$GATE_PATH npx --no-install quality-checks tier commit | cat" | command grep -c 'refused: piped gate command')"
+check "a redirect to a file still captures the gate" 0 \
+    "$(run "$GATE_PATH quality-checks tier commit > '$fakebin/out.txt'")"
+check "the redirected gate output is the gate's own" "gate-ran" \
+    "$(command cat "$fakebin/out.txt")"
+check "a pipe to a non-gate command is untouched" 0 \
+    "$(run "$GATE_PATH printf 'x\\n' | command grep -c x")"
+check "ALLOW_GATE_PIPES overrides a pipe" 0 \
+    "$(run "ALLOW_GATE_PIPES=1 $GATE_PATH quality-checks tier commit | cat")"
 
 check "ALLOW_SHELL_EDITS overrides" 0 \
     "$(run "ALLOW_SHELL_EDITS=1 sed -i '' 's/before/after/' '$scratch'")"

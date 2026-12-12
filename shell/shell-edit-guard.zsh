@@ -11,6 +11,12 @@
 # shell heredoc feeding a file redirect, a shell redirect into a tracked path,
 # and `tee` writing a real file. Read-only use of each tool is untouched.
 #
+# Also refused: a gate command (`quality-checks …`, or `npx … quality-checks …`)
+# piped to another command. A pipe hides the exit status and the numbers the gate
+# printed before it — the coverage summary, the structural ratio — and the rule is
+# "never pipe a gate command" (2026-11-17). A redirect to a file still captures the
+# output, and `2>&1` inside one command is not a pipeline.
+#
 # A redirect is opened by the shell before a command function runs, so it cannot
 # be refused by wrapping a command: the refusal lives in the DEBUG trap of a
 # non-interactive shell, which is the shell a tool runs. Interactive shells keep
@@ -20,8 +26,10 @@
 # pattern list below does not name (a computed property, a fresh import name), a
 # redirect spelled inside quotes, a compound line that `cd`s before redirecting
 # (the hook sees the old working directory), or a heredoc whose redirect follows
-# the body. The guard is a stop sign at the point of use, not a sandbox; review
-# is still what notices the rest.
+# the body. A gate command reached through a path (`./node_modules/.bin/quality-checks`,
+# `npm run …`) bypasses the pipe check, which matches only the command word. The
+# guard is a stop sign at the point of use, not a sandbox; review is still what
+# notices the rest.
 #
 # Deliberate exception, for a genuine bulk operation:
 #   ALLOW_SHELL_EDITS=1 sed -i 's/a/b/' file
@@ -115,6 +123,44 @@ python() { _script_edit_guard python "$@"; }
 python3() { _script_edit_guard python3 "$@"; }
 node() { _script_edit_guard node "$@"; }
 bun() { _script_edit_guard bun "$@"; }
+
+# A gate command's output is its evidence. `quality-checks commit | tail` keeps
+# the numbers printed before the pipe but hides them from the reader, and the
+# status the reader needs is the last command's. The rule is "never pipe a gate
+# command" (2026-11-17); it was violated about ten times in one session to save
+# context (B777), so the refusal sits at the command.
+#
+# A function in a pipeline has a pipe on stdout; a redirect to a file does not,
+# so `quality-checks ... > .gate/out.txt` still captures the output. A command
+# substitution also has a pipe on stdout and is refused with it: use the redirect
+# when the output must be captured, and read `$?` from the bare run.
+_refuses_piped_gate() {
+    [[ -p /dev/stdout ]] || return 1
+    print -u2 "refused: piped gate command. A pipe hides the exit status and the numbers the gate printed; run it bare, or redirect to a file. ALLOW_GATE_PIPES=1 to override."
+    return 0
+}
+
+quality-checks() {
+    if [[ -z "${ALLOW_GATE_PIPES:-}" ]] && _refuses_piped_gate; then
+        return 1
+    fi
+    command quality-checks "$@"
+}
+
+# The gate is usually reached through npx or a script; the wrapper follows the
+# argument list rather than the wrapper word.
+npx() {
+    local arg
+    for arg in "$@"; do
+        if [[ "$arg" == "quality-checks" ]]; then
+            if [[ -z "${ALLOW_GATE_PIPES:-}" ]] && _refuses_piped_gate; then
+                return 1
+            fi
+            break
+        fi
+    done
+    command npx "$@"
+}
 
 # The file a shell redirection in [line] writes, when there is one. Descriptor
 # copies (`2>&1`) and process substitutions (`>(cmd)`) are not files, and a
