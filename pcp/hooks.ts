@@ -236,7 +236,13 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
 
         if (!isBashTool(toolName)) return null;
 
-        const callArgs = (args ?? {}) as { command?: unknown; cmd?: unknown; input?: unknown };
+        const callArgs = (args ?? {}) as {
+          command?: unknown;
+          cmd?: unknown;
+          input?: unknown;
+          workdir?: unknown;
+          cwd?: unknown;
+        };
         const cmd: string =
           typeof callArgs.command === "string" ? callArgs.command :
           typeof callArgs.cmd === "string" ? callArgs.cmd :
@@ -248,8 +254,14 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
 
         // B042: a commit in another repo is not this project's commit. `git -C other-repo
         // commit` used to release the session project's closing task because only the session
-        // directory was consulted; the state's repo has to be the one that committed.
-        const target = commitTargetDir(cmd, dir);
+        // directory was consulted; the state's repo has to be the one that committed. The
+        // tool's own working directory is not in the command string — a `git commit` run with
+        // `workdir` elsewhere has no `cd` to read — so it is the base for the parse.
+        const workdir =
+          typeof callArgs.workdir === "string" ? callArgs.workdir :
+          typeof callArgs.cwd === "string" ? callArgs.cwd :
+          dir;
+        const target = commitTargetDir(cmd, workdir);
         if (!sameRepo(target, dir)) {
           console.log(
             `[PCP] commit targets ${target}, not this project's repo; leaving state unchanged`,

@@ -36,4 +36,7 @@ test('the commit hook only releases on a commit in the state’s own repo', () =
   // B042: `git -C other-repo commit` must not release this project's closing task.
   assert.match(hooks(), /commitTargetDir\(/);
   assert.match(hooks(), /sameRepo\(/);
+  // The tool's own working directory is not in the command string, so a commit run with a
+  // different `workdir` would otherwise be read as the session directory.
+  assert.match(hooks(), /workdir/);
 });
