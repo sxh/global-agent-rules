@@ -144,7 +144,17 @@ check "the redirected gate output is the gate's own" "gate-ran" \
 check "a pipe to a non-gate command is untouched" 0 \
     "$(run "$GATE_PATH printf 'x\\n' | command grep -c x")"
 check "ALLOW_GATE_PIPES overrides a pipe" 0 \
-    "$(run "ALLOW_GATE_PIPES=1 $GATE_PATH quality-checks tier commit | cat")"
+    "$(run "export ALLOW_GATE_PIPES=1; $GATE_PATH quality-checks tier commit | cat")"
+check "a logical or is not a pipe" 0 \
+    "$(run "$GATE_PATH quality-checks tier commit || true")"
+check "a gate before || is not the piped command" 0 \
+    "$(run_stderr "$GATE_PATH quality-checks tier commit || true | command cat" | command grep -c 'refused: piped gate command')"
+check "a gate followed by a new statement is not piped" 0 \
+    "$(run_stderr "$GATE_PATH quality-checks tier commit; printf 'x\\n' | command cat" | command grep -c 'refused: piped gate command')"
+check "a gate piped in a later statement is still refused" 1 \
+    "$(run_stderr "$GATE_PATH true; quality-checks tier commit | cat" | command grep -c 'refused: piped gate command')"
+check "the gate on the right of a pipe is untouched" 0 \
+    "$(run "$GATE_PATH printf 'x\\n' | command grep -c x")"
 
 check "ALLOW_SHELL_EDITS overrides" 0 \
     "$(run "ALLOW_SHELL_EDITS=1 sed -i '' 's/before/after/' '$scratch'")"

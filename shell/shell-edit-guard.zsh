@@ -15,7 +15,8 @@
 # piped to another command. A pipe hides the exit status and the numbers the gate
 # printed before it — the coverage summary, the structural ratio — and the rule is
 # "never pipe a gate command" (2026-11-17). A redirect to a file still captures the
-# output, and `2>&1` inside one command is not a pipeline.
+# output, as does a command substitution; the pipeline is judged from the debug
+# trap's command line, so this refusal applies to non-interactive shells.
 #
 # A redirect is opened by the shell before a command function runs, so it cannot
 # be refused by wrapping a command: the refusal lives in the DEBUG trap of a
@@ -128,38 +129,30 @@ bun() { _script_edit_guard bun "$@"; }
 # the numbers printed before the pipe but hides them from the reader, and the
 # status the reader needs is the last command's. The rule is "never pipe a gate
 # command" (2026-11-17); it was violated about ten times in one session to save
-# context (B777), so the refusal sits at the command.
+# context (B777), so the refusal sits at the point of use.
 #
-# A function in a pipeline has a pipe on stdout; a redirect to a file does not,
-# so `quality-checks ... > .gate/out.txt` still captures the output. A command
-# substitution also has a pipe on stdout and is refused with it: use the redirect
-# when the output must be captured, and read `$?` from the bare run.
-_refuses_piped_gate() {
-    [[ -p /dev/stdout ]] || return 1
-    print -u2 "refused: piped gate command. A pipe hides the exit status and the numbers the gate printed; run it bare, or redirect to a file. ALLOW_GATE_PIPES=1 to override."
-    return 0
-}
-
-quality-checks() {
-    if [[ -z "${ALLOW_GATE_PIPES:-}" ]] && _refuses_piped_gate; then
-        return 1
-    fi
-    command quality-checks "$@"
-}
-
-# The gate is usually reached through npx or a script; the wrapper follows the
-# argument list rather than the wrapper word.
-npx() {
-    local arg
-    for arg in "$@"; do
-        if [[ "$arg" == "quality-checks" ]]; then
-            if [[ -z "${ALLOW_GATE_PIPES:-}" ]] && _refuses_piped_gate; then
-                return 1
-            fi
-            break
+# The pipeline is judged from the debug trap's command line, not from the
+# command's own stdout: a tool shell captures stdout through a pipe, so "stdout
+# is not a tty" is true for every bare run there and refused them all. The trap
+# sees the whole pipeline, so `a | gate` is fine (the gate's output is not lost)
+# and `gate | tail` is refused; a redirect to a file and a command substitution
+# remain ways to capture the output, and `||` is not a pipe.
+_guard_refuses_gate_pipe() {
+    local line="$1"
+    local statement left
+    # `;` and `||` begin a new command, so the gate is piped only when a `|` follows
+    # it inside the same statement: `gate || true | cat` runs the gate bare, while
+    # `true; gate | cat` does not.
+    for statement in ${(s:;:)${line//\|\|/;}}; do
+        [[ "$statement" == *"|"* ]] || continue
+        left="${statement%%|*}"
+        if [[ "$left" =~ '(^|[;&[:space:]])quality-checks([[:space:]]|$)' ]] ||
+            [[ "$left" =~ '(^|[;&[:space:]])npx[^;&|]*[[:space:]]quality-checks([[:space:]]|$)' ]]; then
+            print -u2 "refused: piped gate command. A pipe hides the exit status and the numbers the gate printed; run it bare, or redirect to a file. Export ALLOW_GATE_PIPES=1 to override."
+            return 0
         fi
     done
-    command npx "$@"
+    return 1
 }
 
 # The file a shell redirection in [line] writes, when there is one. Descriptor
@@ -226,6 +219,9 @@ tee() {
 # the command wrappers but not this trap — a refusal there would kill a terminal.
 if [[ ! -o interactive ]]; then
     TRAPDEBUG() {
+        if [[ -z "${ALLOW_GATE_PIPES:-}" ]] && _guard_refuses_gate_pipe "${ZSH_DEBUG_CMD:-}"; then
+            return 1
+        fi
         [[ -n "${ALLOW_SHELL_EDITS:-}" ]] && return 0
         if _guard_refuses_shell_edit "${ZSH_DEBUG_CMD:-}"; then
             return 1
