@@ -37,7 +37,7 @@ import { decideRename, renameOutcome } from "./pcp_rename.js";
 import { runReorder } from "./pcp_reorder.js";
 import { decideBacklogAction, resolvePlanEntries } from "./backlog_state.js";
 import { noActiveSprint, noActiveTask, noReadyTask } from "./guidance.js";
-import { decideTaskDone, isClosing, markClosing, releaseNotice, releaseTask } from "./lifecycle.js";
+import { clearClosing, isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
 import { captureReasonRefusal, captureRefusal, closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import {
@@ -80,13 +80,12 @@ function defineTool<A extends z.ZodRawShape>(def: {
  * never committed). Returns the notice to prepend, or null when nothing was closing. Every tool
  * that begins new work calls this first, so the closing phase can never wedge the slot (B042).
  */
-function releaseIfClosing(dir: string, stack: Stack): string | null {
-  if (!isClosing(stack)) return null;
-  const closingId = stack.active_task_id;
-  const decision = releaseTask(stack, Date.now());
+function clearClosingMarker(dir: string, stack: Stack): string | null {
+  const cleared = clearClosing(stack);
+  if (cleared === null) return null;
   writeStack(dir, stack);
-  console.log(`[PCP] released closing task ${closingId}: ${releaseNotice(decision)}`);
-  return `♻️ [${closingId}] was closed without a commit; released it. ${releaseNotice(decision)}`;
+  console.log(`[PCP] cleared the closing marker for ${cleared}`);
+  return `♻️ [${cleared}] was closed earlier; its commit is behind us.`;
 }
 
 export const PCP_TOOLS: PcpTool[] = [
@@ -164,7 +163,7 @@ export const PCP_TOOLS: PcpTool[] = [
       const dir = env.dir;
       ensureDir(dir);
       const stack = readStack(dir);
-      const released = releaseIfClosing(dir, stack);
+      const released = clearClosingMarker(dir, stack);
 
       // B020: never mint a new id while the ready queue holds work. After a
       // pivot with no new_task the active slot is empty but the queue is not;
@@ -248,7 +247,7 @@ export const PCP_TOOLS: PcpTool[] = [
       const dir = env.dir;
       ensureDir(dir);
       const stack = readStack(dir);
-      const released = releaseIfClosing(dir, stack);
+      const released = clearClosingMarker(dir, stack);
 
       const resolution = resolvePlanEntries(tasks, replayBacklog(dir));
       if (resolution.kind === "unknown-backlog") {
@@ -382,34 +381,30 @@ export const PCP_TOOLS: PcpTool[] = [
   defineTool({
     name: "pcp_done",
     description:
-      "Complete the current task. Call this before the closing commit: it writes the PCP state, " +
-      "so you can stage .opencode/pcp in that same commit (one commit per task). The task stays " +
-      "active until that commit lands, so the commit message and pcp_handoff remain writable; the " +
-      "commit releases the slot and advances the queue. Calling pcp_done twice releases it without " +
-      "a commit (a task that changed no file). A `PCP-Task` trailer on a commit is the fallback.",
+      "Complete the current task. Call this before the closing commit: it advances the queue and " +
+      "writes the PCP state, so the commit that follows contains the final state and nothing is " +
+      "written after it. A closing marker keeps writes open for the commit message and " +
+      "pcp_handoff until the next task transition; a second pcp_done clears it (a task that " +
+      "changed no file). A `PCP-Task` trailer on a commit is the fallback.",
     args: {},
     run(_args, env) {
       const dir = env.dir;
       ensureDir(dir);
       const stack = readStack(dir);
 
+      // A second pcp_done clears the marker left by the first (a task that changed no
+      // file has nothing to commit) — it must not close the task that is now active.
+      if (isClosing(stack)) {
+        const cleared = clearClosing(stack);
+        writeStack(dir, stack);
+        return `✅ [${cleared ?? ""}] was already closed; cleared the pending-commit marker.`;
+      }
+
       if (!stack.active_task_id) return noActiveTask();
 
       const doneId = stack.active_task_id;
       const tasks = replayEvents(dir);
       const doneTask = getTask(tasks, doneId);
-
-      // A second pcp_done finishes a task whose commit never came (a task that
-      // changed no file has nothing to commit).
-      if (isClosing(stack)) {
-        const decision = releaseTask(stack, Date.now());
-        writeStack(dir, stack);
-        return [
-          `✅ [${doneId}] released without another commit.`,
-          ``,
-          releaseNotice(decision),
-        ].join("\n");
-      }
 
       // A task that recorded work on a file it changed has not finished: closing it
       // would leave the code as it is and the queue looking like the work is planned.
@@ -419,21 +414,14 @@ export const PCP_TOOLS: PcpTool[] = [
       appendEvent(dir, { e: "done", id: doneId, ts: Date.now() });
       appendWorklog(dir, `✅ [${doneId}] ${doneTask?.title ?? doneId}`);
 
-      // B042: record the close but keep the slot. Releasing it here disarmed the write
-      // guard before the commit, so the commit message, pcp_handoff and pcp_capture could
-      // not be written. The commit releases it (pcp/hooks.ts), or a new-work tool does.
-      markClosing(stack);
+      // B042/B047: the state is final before the commit. The queue advances here, so the
+      // commit hook writes nothing and the tree is clean as soon as the commit lands. The
+      // closing marker is what keeps the write guard open between this call and the commit
+      // (the commit message, pcp_handoff, pcp_capture); the next task transition clears it.
+      const decision = releaseTask(stack, Date.now());
+      stack.closing_task_id = doneId;
       writeStack(dir, stack);
 
-      const preview = decideTaskDone(stack);
-      const after =
-        preview.kind === "sub-return"
-          ? `After the commit: back to [${preview.parentId}].`
-          : preview.kind === "advance"
-            ? `After the commit: [${preview.nextId}] ${preview.nextTitle} becomes active.`
-            : preview.kind === "all-done"
-              ? `This is the last planned task; the sprint completes when the commit lands.`
-              : "";
       const pending = getPendingBacklog(dir);
       const backlogLine =
         pending.length > 0
@@ -441,10 +429,9 @@ export const PCP_TOOLS: PcpTool[] = [
           : "";
 
       return [
-        `✅ [${doneId}] ${doneTask?.title ?? ""} closed.`,
+        `✅ [${doneId}] ${doneTask?.title ?? ""} closed. ${releaseNotice(decision)}`,
         ``,
-        `Commit it now, staging .opencode/pcp in the same commit — the slot releases when the commit lands.`,
-        after,
+        `Commit it now, staging .opencode/pcp in the same commit.`,
         backlogLine,
       ]
         .filter((line) => line !== "")

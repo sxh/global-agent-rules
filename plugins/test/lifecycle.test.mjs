@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { decideTaskDone, isClosing, markClosing, releaseTask, releaseNotice } from '../../pcp/lifecycle.ts';
+import { clearClosing, decideTaskDone, isClosing, markClosing, releaseTask, releaseNotice } from '../../pcp/lifecycle.ts';
 
 // B042: the slot is not released when pcp_done lands — only when its commit does. Before this,
 // pcp_done cleared active_task_id, so the write guard armed between the close and the commit and
@@ -17,13 +17,19 @@ const stackOf = (overrides = {}) => ({
   ...overrides,
 });
 
-test('isClosing needs an active task whose id is the closing one', () => {
+test('isClosing reports the marker, independent of the slot', () => {
+  // B047: pcp_done advances the queue before the commit, so the marker can name a task that
+  // is no longer active — that is the point: it keeps the write path open until a transition.
   assert.equal(isClosing(stackOf()), false);
-  assert.equal(isClosing(stackOf({ active_task_id: 'T3', closing_task_id: 'T3' })), true);
-  assert.equal(isClosing(stackOf({ active_task_id: 'T3', closing_task_id: 'T2' })), false);
-  assert.equal(isClosing(stackOf({ active_task_id: 'T3' })), false);
-  // A stale flag with no active task is not a closing task.
-  assert.equal(isClosing(stackOf({ active_task_id: null, closing_task_id: 'T3' })), false);
+  assert.equal(isClosing(stackOf({ closing_task_id: 'T3' })), true);
+  assert.equal(isClosing(stackOf({ active_task_id: 'T4', closing_task_id: 'T3' })), true);
+});
+
+test('clearClosing forgets the marker and names what it cleared', () => {
+  const stack = stackOf({ closing_task_id: 'T3' });
+  assert.equal(clearClosing(stack), 'T3');
+  assert.equal(stack.closing_task_id, null);
+  assert.equal(clearClosing(stack), null);
 });
 
 test('markClosing flags the active task and refuses when nothing is active', () => {

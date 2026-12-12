@@ -39,15 +39,15 @@ test('renderTasks handles no active task with a queue and backlog', () => {
   assert.match(out, /have the planner lay out tasks/);
 });
 
-test('renderTasks marks a closing task as awaiting its commit (B042)', () => {
+test('renderTasks reports a closing marker separately from the active slot (B047)', () => {
   const out = renderTasks(
     { ...stack('T150'), closing_task_id: 'T150' },
     [task('T150', 'Sprint')],
     null,
     [],
   );
-  assert.match(out, /T150 Sprint {2}← closing \(commit pending\)/);
-  assert.doesNotMatch(out, /← current/);
+  assert.match(out, /\[main\] T150 Sprint {2}← current/);
+  assert.match(out, /🔒 \[T150\] Sprint closed; its commit is the one to make now\./);
 });
 
 test('renderPlanLoaded reports a loaded plan without asking for a second confirmation', () => {

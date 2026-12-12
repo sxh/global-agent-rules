@@ -25,7 +25,7 @@ import type { Stack, Task } from "./state.js";
 import { commitTrailerSource, parsePcpTaskRef } from "./commit_ref.js";
 import { closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
-import { isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
+import { releaseNotice, releaseTask } from "./lifecycle.js";
 import { sameRepo } from "./commit_repo.js";
 import { addAllRefusal, commitTargetDir } from "./shell_command.js";
 import { EditLedger } from "./edit_ledger.js";
@@ -220,7 +220,7 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
           dirty: changedPaths(dir),
           edited: [...ledger.edited(sessionID)],
           cwd: dir,
-          activeTaskId: stack.active_task_id,
+          activeTaskId: stack.active_task_id ?? stack.closing_task_id ?? null,
           pcpManaged: existsSync(pcpDir(dir)),
         });
         if (refusal !== null) throw new Error(refusal);
@@ -228,7 +228,9 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
       }
 
       if (!isWriteTool(toolName)) return;
-      if (stack.active_task_id) return;
+      // B047: a closing marker keeps the write path open, so the commit message, handoff
+      // and capture still work after pcp_done has advanced the queue.
+      if (stack.active_task_id ?? stack.closing_task_id) return;
 
       // B030: a queued task is engaged first (auto-advance); otherwise, in a
       // PCP-managed project with no task to bind the edit to, abort it.
@@ -265,7 +267,7 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
           const dir = await deps.sessionDir(sessionID);
           const stack = readStack(dir);
           const result = applyUnplannedEditWarning({
-            activeTaskId: stack.active_task_id,
+            activeTaskId: stack.active_task_id ?? stack.closing_task_id ?? null,
             readyTaskCount: stack.ready_tasks.length,
             warned: unplannedEditWarned.has(sessionID),
             pcpManaged: existsSync(pcpDir(dir)),
@@ -307,16 +309,10 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
           return null;
         }
 
-        // B042: a task closed by pcp_done is released by its closing commit. The commit
-        // landed, so the slot advances now — the task stays active until this point so the
-        // commit message and handoff could be written at all.
-        const closingStack = readStack(dir);
-        if (isClosing(closingStack)) {
-          const closingId = closingStack.active_task_id;
-          const decision = releaseTask(closingStack, Date.now());
-          writeStack(dir, closingStack);
-          return `${output}\n\n✅ Commit released [${closingId}]. ${releaseNotice(decision)}`;
-        }
+        // B047: the closing release is NOT written here. pcp_done advanced the queue before
+        // the commit, so the state is already what the committed tree contains; writing after
+        // the commit left every task with a dirty stack.json and a second "record the release"
+        // commit. The marker stays until the next task transition clears it.
 
         // PCP_COMMIT_FILE_FIX (forked locally; not re-downloaded):
         // `git commit -F <file>` keeps the message out of the command string, so parse

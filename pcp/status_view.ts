@@ -40,14 +40,20 @@ export function renderTasks(
   }
 
   lines.push("Current task stack:");
-  const closing = (stack.closing_task_id ?? null) === stack.active_task_id;
   for (let i = 0; i < stack.active_stack.length; i++) {
     const id = stack.active_stack[i];
     const task = taskById(tasks, id);
     const isCurrent = id === stack.active_task_id;
     const prefix = i === 0 ? "[main]" : "[sub]";
-    const marker = isCurrent ? (closing ? "  ← closing (commit pending)" : "  ← current") : "";
-    lines.push(`  ${prefix} ${id} ${task?.title ?? id}${marker}`);
+    lines.push(`  ${prefix} ${id} ${task?.title ?? id}${isCurrent ? "  ← current" : ""}`);
+  }
+
+  // B047: the marker outlives the slot (the queue advanced at pcp_done), so it is reported
+  // separately and clears at the next task transition.
+  if (stack.closing_task_id) {
+    const closed = taskById(tasks, stack.closing_task_id);
+    const title = closed?.title ?? "";
+    lines.push(`🔒 [${stack.closing_task_id}] ${title} closed; its commit is the one to make now.`);
   }
 
   if (stack.ready_tasks.length > 0) {

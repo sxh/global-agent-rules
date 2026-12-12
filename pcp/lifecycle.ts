@@ -45,11 +45,12 @@ export type ClosingStack = Pick<
   Stack,
   "active_task_id" | "active_stack" | "ready_tasks" | "closing_task_id"
 >;/**
- * True while a task is closed but its commit has not been seen. A stale closing flag with no
- * active task is not a closing task: the slot is what the rest of the system keys on.
+ * True while a closed task's commit has not been seen. The marker is independent of the slot:
+ * `pcp_done` advances the queue immediately (so nothing has to be written after the commit),
+ * and the marker only keeps the write guard open until the next task transition clears it.
  */
 export function isClosing(stack: ClosingStack): boolean {
-  return stack.active_task_id !== null && (stack.closing_task_id ?? null) === stack.active_task_id;
+  return (stack.closing_task_id ?? null) !== null;
 }
 
 /**
@@ -60,6 +61,13 @@ export function markClosing(stack: Stack): boolean {
   if (stack.active_task_id === null) return false;
   stack.closing_task_id = stack.active_task_id;
   return true;
+}
+
+/** Forget the closing marker, returning the task it named (null when there was none). */
+export function clearClosing(stack: Stack): string | null {
+  const id = stack.closing_task_id ?? null;
+  stack.closing_task_id = null;
+  return id;
 }
 
 /**

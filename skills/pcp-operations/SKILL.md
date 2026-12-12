@@ -119,17 +119,17 @@ confirmation is the standing approval. `pcp_done` writes `WORKLOG.md`, `events.j
 individual files can silently leave `WORKLOG.md` behind (it happened on 2026-09-24, commit
 `64a60bc`). No separate bookkeeping commit is needed.
 
-**The task stays active until its commit lands.** `pcp_done` records the close and sets
-`closing_task_id`, but it does not clear `active_task_id`; the commit releases the slot and
-advances the queue. That is why the commit message, `pcp_handoff` and `pcp_capture` all work
-after the close — before this phase existed, closing the task first disarmed the write guard
-and refused exactly the writes the closing commit needs. `pcp_status` shows the task as
-`← closing (commit pending)`. A second `pcp_done` releases it without a commit, for a task
-that changed no file. The release is scoped to the repo that owns the state: a `git -C <other>`
-commit, or a `cd` into another repo before committing, leaves the task closing — so cross-repo
-work closes its task *after* the code commit, in the state's repo. (Mechanism:
-`pcp/lifecycle.ts` `markClosing` / `releaseTask`, `pcp/commit_repo.ts` `sameRepo`,
-`pcp/hooks.ts` after-tool.)
+**The state is final before the commit; nothing is written after it.** `pcp_done` records the
+close, advances the queue and leaves a marker (`closing_task_id`) in the same write, so the
+commit contains the finished state and the working tree is clean the moment it lands — the
+earlier design released the task in the commit hook, which dirtied `stack.json` after every
+commit and cost a second "record the release" commit per task. The marker's only job is to keep
+the write path open between the close and the commit (the commit message, `pcp_handoff` and
+`pcp_capture` all work after `pcp_done`); the next task transition clears it, and `pcp_status`
+reports it as 🔒. A second `pcp_done` clears a marker left by a task that changed no file. The
+trailer fallback is still repo-scoped: a `git -C <other>` commit, or a `cd` into another repo,
+leaves this project's state untouched. (Mechanism: `pcp/lifecycle.ts` `releaseTask` /
+`clearClosing`, `pcp/tools.ts` pcp_done, `pcp/commit_repo.ts` `sameRepo`.)
 
 **A whole-tree add is refused while a task is active.** `git add -A`, `git add -u` and
 `git add .` stage mud from earlier tasks too, so the write hook compares the dirty tracked set

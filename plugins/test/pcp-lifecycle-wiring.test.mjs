@@ -22,18 +22,20 @@ test('pcp_plan does not ask for a confirmation it cannot receive', () => {
   assert.doesNotMatch(tools(), /reply "confirm"/i);
 });
 
-test('pcp_done marks the task closing instead of releasing the slot', () => {
-  assert.match(tools(), /markClosing\(/);
-  assert.doesNotMatch(tools(), /stack\.active_task_id = null;\s*\n\s*writeStack\(dir, stack\);\s*\n\s*\n\s*const pending = getPendingBacklog/);
+test('pcp_done advances the queue and leaves a closing marker, not a post-commit write', () => {
+  assert.match(tools(), /stack\.closing_task_id = doneId/);
+  assert.match(tools(), /releaseTask\(stack, Date\.now\(\)\)/);
 });
 
-test('the commit hook releases a closing task', () => {
-  assert.match(hooks(), /isClosing\(/);
-  assert.match(hooks(), /releaseTask\(/);
+test('the commit hook writes no state after the commit (B047)', () => {
+  // The release moved to pcp_done; a post-commit write left the tree dirty and forced a
+  // second "record the release" commit after every task.
+  assert.doesNotMatch(hooks(), /Commit released/);
+  assert.match(tools(), /stack\.closing_task_id = doneId/);
 });
 
 test('the commit hook only releases on a commit in the state’s own repo', () => {
-  // B042: `git -C other-repo commit` must not release this project's closing task.
+  // B042: `git -C other-repo commit` must not touch this project's state.
   assert.match(hooks(), /commitTargetDir\(/);
   assert.match(hooks(), /sameRepo\(/);
   // The tool's own working directory is not in the command string, so a commit run with a
