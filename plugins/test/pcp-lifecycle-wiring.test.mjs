@@ -40,3 +40,9 @@ test('the commit hook only releases on a commit in the state’s own repo', () =
   // different `workdir` would otherwise be read as the session directory.
   assert.match(hooks(), /workdir/);
 });
+
+test('the write path records the task’s change set and refuses a whole-tree add (B040)', () => {
+  assert.match(hooks(), /ledger\.record\(/);
+  assert.match(hooks(), /ledger\.reset\(/);
+  assert.match(hooks(), /addAllRefusal\(/);
+});

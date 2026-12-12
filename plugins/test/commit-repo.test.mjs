@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { commitTargetDir, repoRoot, sameRepo } from '../../pcp/commit_repo.ts';
+import { repoRoot, sameRepo } from '../../pcp/commit_repo.ts';
+import { commitTargetDir } from '../../pcp/shell_command.ts';
 
 // B042: the release trigger must match the repo that owns the state. The hook used to release
 // the session project's closing task on ANY git commit, including `git -C other-repo commit`,

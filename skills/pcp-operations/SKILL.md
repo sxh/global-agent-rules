@@ -131,6 +131,12 @@ work closes its task *after* the code commit, in the state's repo. (Mechanism:
 `pcp/lifecycle.ts` `markClosing` / `releaseTask`, `pcp/commit_repo.ts` `sameRepo`,
 `pcp/hooks.ts` after-tool.)
 
+**A whole-tree add is refused while a task is active.** `git add -A`, `git add -u` and
+`git add .` stage mud from earlier tasks too, so the write hook compares the dirty tracked set
+with the files this task's write tools named and names the difference instead of staging it.
+The way past is explicit staging (`git add <path>`) or a separate commit — never a blind sweep.
+(Mechanism: `pcp/shell_command.ts` `addAllRefusal`, `pcp/edit_ledger.ts`.)
+
 As a fallback — when `pcp_done` was not called — a `git commit` auto-closes the active task
 **only** when the commit message carries an explicit trailer naming it:
 

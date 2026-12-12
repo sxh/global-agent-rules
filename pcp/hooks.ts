@@ -26,9 +26,11 @@ import { commitTrailerSource, parsePcpTaskRef } from "./commit_ref.js";
 import { closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import { isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
-import { commitTargetDir, sameRepo } from "./commit_repo.js";
+import { sameRepo } from "./commit_repo.js";
+import { addAllRefusal, commitTargetDir } from "./shell_command.js";
+import { EditLedger } from "./edit_ledger.js";
 import { decideAutoCreate } from "./task_flow.js";
-import { isBashTool, isWriteTool } from "./tool_classify.js";
+import { isBashTool, isWriteTool, writtenPath } from "./tool_classify.js";
 import { applyUnplannedEditWarning, unplannedEditRefusal } from "./unplanned_edit.js";
 import { misplacedStateWarning } from "./misplaced_state.js";
 
@@ -170,12 +172,31 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
   const misplacedWarned = new Set<string>();
   // Sessions already warned that a write ran with no active or queued task.
   const unplannedEditWarned = new Set<string>();
+  // The files each session's current task has written (B040).
+  const ledger = new EditLedger();
+
+  /** The command a bash tool call carries, from whichever argument key the host uses. */
+  function commandOf(args: unknown): string {
+    const call = (args ?? {}) as { command?: unknown; cmd?: unknown; input?: unknown };
+    return typeof call.command === "string"
+      ? call.command
+      : typeof call.cmd === "string"
+        ? call.cmd
+        : typeof call.input === "string"
+          ? call.input
+          : "";
+  }
 
   return {
     async beforeTool(input) {
-      const { tool: toolName, sessionID } = input;
-      if (toolName.startsWith("pcp_")) return;
-      if (!isWriteTool(toolName)) return;
+      const { tool: toolName, sessionID, args } = input;
+
+      if (toolName.startsWith("pcp_")) {
+        // A new task starts with an empty change set (B040): the ledger answers "did this task
+        // write that file?", so it is cleared whenever the task changes.
+        if (/^pcp_(start|plan|done|pivot|swap)$/.test(toolName)) ledger.reset(sessionID);
+        return;
+      }
 
       // Resolve the project and its state without letting a resolution failure
       // block a write; only an actual refusal below should abort the tool.
@@ -187,6 +208,26 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
       } catch {
         return;
       }
+
+      // B040: the task's change set is the files its write tools named.
+      if (isWriteTool(toolName)) ledger.record(sessionID, writtenPath(args));
+
+      if (isBashTool(toolName)) {
+        // B040: `git add -A` stages every tracked change, including dirt this task never
+        // touched. Refuse the sweep and name the files, so staging stays explicit.
+        const refusal = addAllRefusal({
+          command: commandOf(args),
+          dirty: changedPaths(dir),
+          edited: [...ledger.edited(sessionID)],
+          cwd: dir,
+          activeTaskId: stack.active_task_id,
+          pcpManaged: existsSync(pcpDir(dir)),
+        });
+        if (refusal !== null) throw new Error(refusal);
+        return;
+      }
+
+      if (!isWriteTool(toolName)) return;
       if (stack.active_task_id) return;
 
       // B030: a queued task is engaged first (auto-advance); otherwise, in a
@@ -243,10 +284,7 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
           workdir?: unknown;
           cwd?: unknown;
         };
-        const cmd: string =
-          typeof callArgs.command === "string" ? callArgs.command :
-          typeof callArgs.cmd === "string" ? callArgs.cmd :
-          typeof callArgs.input === "string" ? callArgs.input : "";
+        const cmd = commandOf(args);
 
         if (!/git\s+commit/.test(cmd)) return null;
 
