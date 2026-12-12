@@ -264,6 +264,7 @@ All projects must have GitHub Actions configured:
 - **Build** - Verify project builds successfully
 - **Pin the toolchain** - Pin the SDK/tool versions the gates run under (e.g., `flutter-version` for `flutter-action`, the Node version for `setup-node`) to the version the project targets; a floating channel (`channel: stable`, `@latest`) drifts ahead of the dev machine, so format/analyze gates pass locally and fail only in CI. Declare any host tool a gate shells out to (e.g., `lsof`) in the CI image, or remove the dependency.
 - **Production gating** - Only deploy to production on main branch or tagged releases
+- **Release path is the workflow** - When a project publishes a package, its release path is a checked-in workflow (npm trusted publishing via OIDC, a tag-triggered release job), and that file's header states the procedure (bump the version, commit, dispatch). Read it before typing the publisher's CLI: a local `npm publish` on a two-factor account fails with `EOTP` and says nothing about the channel. Verify a release by installing the published version and running it, not by reading the publish log.
 
 ### Code Review
 

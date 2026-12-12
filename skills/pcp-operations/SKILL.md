@@ -264,6 +264,10 @@ hardening and extra variants, never the only verification of a shipped path.
 - "later / by the way / note X" → `pcp_capture` (record it; do not execute it now).
 - "originally / was going to … now / changed to / found something better" → confirm, then
   `pcp_pivot` with the reason.
+- "decide whether X" with the evidence already in hand → **not a capture**: decide it, and do it
+  in this change. A decision-shaped item makes the backlog look scheduled while the code stays as
+  it was; the owner rejected two such items in one session (2026-12-12) and both shipped within
+  the hour once decided. Capture only when the choice genuinely needs evidence you cannot get.
 
 ### A deferral needs a reason (enforced)
 
