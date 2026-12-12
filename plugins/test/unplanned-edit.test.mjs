@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  UNPLANNED_EDIT_REFUSAL,
   UNPLANNED_EDIT_WARNING,
   applyUnplannedEditWarning,
+  unplannedEditRefusal,
   unplannedEditWarning,
 } from '../../pcp/unplanned_edit.ts';
 
@@ -57,4 +59,16 @@ test('leaves the output alone when a task is active or queued', () => {
     applyUnplannedEditWarning({ ...base, readyTaskCount: 1 }),
     { output: 'edited', warned: false },
   );
+});
+
+// B030: the before-hook refuses a write with no task to bind it to.
+test('refuses a write when a managed project has no active or queued task', () => {
+  assert.equal(unplannedEditRefusal(null, 0, true), UNPLANNED_EDIT_REFUSAL);
+  assert.equal(unplannedEditRefusal(undefined, 0, true), UNPLANNED_EDIT_REFUSAL);
+});
+
+test('does not refuse when a task is active, a task is queued, or unmanaged', () => {
+  assert.equal(unplannedEditRefusal('T001', 0, true), null);
+  assert.equal(unplannedEditRefusal(null, 1, true), null);
+  assert.equal(unplannedEditRefusal(null, 0, false), null);
 });

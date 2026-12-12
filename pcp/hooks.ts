@@ -28,7 +28,7 @@ import { changedPaths } from "./changed_paths.js";
 import { decideTaskDone } from "./pcp_done.js";
 import { decideAutoCreate } from "./task_flow.js";
 import { isBashTool, isWriteTool } from "./tool_classify.js";
-import { applyUnplannedEditWarning } from "./unplanned_edit.js";
+import { applyUnplannedEditWarning, unplannedEditRefusal } from "./unplanned_edit.js";
 import { misplacedStateWarning } from "./misplaced_state.js";
 
 /** What the adapter must supply: resolving a session to its project directory. */
@@ -189,17 +189,37 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
 
   return {
     async beforeTool(input) {
+      const { tool: toolName, sessionID } = input;
+      if (toolName.startsWith("pcp_")) return;
+      if (!isWriteTool(toolName)) return;
+
+      // Resolve the project and its state without letting a resolution failure
+      // block a write; only an actual refusal below should abort the tool.
+      let dir: string;
+      let stack: Stack;
       try {
-        const { tool: toolName, sessionID } = input;
-        if (toolName.startsWith("pcp_")) return;
-        if (!isWriteTool(toolName)) return;
-
-        const dir = await deps.sessionDir(sessionID);
-        if (readStack(dir).active_task_id) return;
-
-        autoActivateQueuedTask(dir);
+        dir = await deps.sessionDir(sessionID);
+        stack = readStack(dir);
       } catch {
-        // silent
+        return;
+      }
+      if (stack.active_task_id) return;
+
+      // B030: a queued task is engaged first (auto-advance); otherwise, in a
+      // PCP-managed project with no task to bind the edit to, abort it.
+      const refusal = unplannedEditRefusal(
+        stack.active_task_id,
+        stack.ready_tasks.length,
+        existsSync(pcpDir(dir)),
+      );
+      if (refusal !== null) throw new Error(refusal);
+
+      if (stack.ready_tasks.length > 0) {
+        try {
+          autoActivateQueuedTask(dir);
+        } catch {
+          // silent
+        }
       }
     },
 
