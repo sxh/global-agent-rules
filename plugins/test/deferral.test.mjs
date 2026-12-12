@@ -4,6 +4,7 @@ import {
   captureReasonRefusal,
   captureRefusal,
   closeRefusal,
+  decisionTitleRefusal,
   itemsCreatedSince,
   namesBlocker,
   taskStartedAt,
@@ -222,6 +223,55 @@ test('the capture refusal names the file and the only way past it', () => {
 
 test('the capture refusal is silent when the item names no changed file', () => {
   assert.equal(captureRefusal('add a deploy workflow', undefined, TOUCHED), null);
+});
+
+// A title that asks "whether" records a choice the backlog never makes: the item
+// looks scheduled while the code stays as it is. Two such items were rejected in one
+// session and both shipped within the hour once decided (B044).
+
+test('a decision-shaped title is refused with no evidence named', () => {
+  const message = decisionTitleRefusal('Decide whether the settings sheet owns the model', undefined, undefined);
+
+  assert.match(message ?? '', /defers a decision/);
+  assert.match(message ?? '', /needs-decision/);
+  assert.match(message ?? '', /Nothing was recorded/);
+});
+
+test('every decision verb is refused, whatever its case', () => {
+  for (const title of [
+    'Evaluate whether to cache the index',
+    'consider whether the header should collapse',
+    '  DECIDE WHETHER to split the transcript module',
+  ]) {
+    assert.notEqual(decisionTitleRefusal(title, undefined, undefined), null, title);
+  }
+});
+
+test('a title that uses the verb without a choice is left alone', () => {
+  assert.equal(decisionTitleRefusal('decide the empty-state wording', undefined, undefined), null);
+  assert.equal(decisionTitleRefusal('add a deploy workflow', undefined, undefined), null);
+});
+
+test('a recorded question needs evidence, so the detail may name it', () => {
+  assert.equal(
+    decisionTitleRefusal(
+      'Decide whether the sheet owns the model',
+      'needs-decision: which surface reads the key first',
+      undefined,
+    ),
+    null,
+  );
+});
+
+test('a defer_reason that names the missing decision is enough', () => {
+  assert.equal(
+    decisionTitleRefusal(
+      'Decide whether to keep the transcript cache',
+      'the worker cannot see the reader',
+      'needs-decision: whether cache size is observable from the worker',
+    ),
+    null,
+  );
 });
 
 test('the close refusal names every deferral and its file', () => {

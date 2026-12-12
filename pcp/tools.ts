@@ -38,7 +38,7 @@ import { runReorder } from "./pcp_reorder.js";
 import { decideBacklogAction, resolvePlanEntries } from "./backlog_state.js";
 import { noActiveSprint, noActiveTask, noReadyTask } from "./guidance.js";
 import { clearClosing, isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
-import { captureReasonRefusal, captureRefusal, closeRefusal } from "./deferral.js";
+import { captureReasonRefusal, captureRefusal, closeRefusal, decisionTitleRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import {
   decideDemote,
@@ -600,7 +600,9 @@ export const PCP_TOOLS: PcpTool[] = [
       "Plan sprint work together at sprint end via the pcp-plan-sprint skill. " +
       "Refused when the item names a file the active task already changed, unless defer_reason names the blocker " +
       "as one of blocked-by:, no-access:, not-reproducible:, needs-decision:, depends-on:. " +
-      "A defer_reason that names no blocker is refused too: why it would be tidier to do later is not a blocker.",
+      "A defer_reason that names no blocker is refused too: why it would be tidier to do later is not a blocker. " +
+      "A title of the form \"decide/evaluate/consider whether …\" is refused unless detail says which evidence " +
+      "is missing after needs-decision:.",
     args: {
       title: z.string().describe("Requirement or idea title"),
       detail: z.string().optional().describe("Optional: additional notes"),
@@ -620,6 +622,10 @@ export const PCP_TOOLS: PcpTool[] = [
       // A reason is a decision only when it names a blocker; inconvenience is not one (B308).
       const reasonRefusal = captureReasonRefusal(defer_reason);
       if (reasonRefusal !== null) return reasonRefusal;
+
+      // A title that asks "whether" records a choice the backlog never makes (B044).
+      const titleRefusal = decisionTitleRefusal(title, detail, defer_reason);
+      if (titleRefusal !== null) return titleRefusal;
 
       // A recorded reason makes the deferral a decision; without one, work on a file
       // this task changed is this task's to finish.

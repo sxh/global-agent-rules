@@ -214,6 +214,41 @@ export function captureRefusal(title: string, detail: string | undefined, touche
   ].join("\n");
 }
 
+/** The title shape that asks the backlog to make a choice it can only record. */
+const DECISION_TITLE = /^\s*(decide|evaluate|consider)\s+whether\b/i;
+
+/** True when [text] records that the choice waits on evidence, the one way past. */
+function namesMissingEvidence(text: string | undefined): boolean {
+  return /needs[-_ ]decision:/i.test(text ?? "");
+}
+
+/**
+ * The message that refuses a capture whose title defers a decision, or null.
+ *
+ * "Decide whether X" is not work with an owner: it is a choice, and recorded as an
+ * item it looks scheduled while the code stays as it is. Two such items were rejected
+ * in one session and both shipped within the hour once decided (B044). The only
+ * deferral is a choice that genuinely waits on evidence the author cannot get now —
+ * and then the detail (or defer_reason) names what is missing after `needs-decision:`.
+ */
+export function decisionTitleRefusal(
+  title: string,
+  detail: string | undefined,
+  reason: string | undefined,
+): string | null {
+  if (!DECISION_TITLE.test(title)) return null;
+  if (namesMissingEvidence(detail) || namesMissingEvidence(reason)) return null;
+  return [
+    "✖ pcp_capture refused: this title defers a decision instead of making one.",
+    `    got: ${title.trim()}`,
+    "",
+    "An item that asks 'whether' never answers it: the backlog looks scheduled while",
+    "the code stays as it is. Decide it now, or — when the answer genuinely needs",
+    "evidence you cannot get — say which evidence is missing in the detail, prefixed",
+    `needs-decision: (the same token is accepted as defer_reason). Nothing was recorded.`,
+  ].join("\n");
+}
+
 /**
  * The message that refuses to close [taskId], or null when it may close.
  *
