@@ -37,7 +37,7 @@ import { decideRename, renameOutcome } from "./pcp_rename.js";
 import { runReorder } from "./pcp_reorder.js";
 import { decideBacklogAction, resolvePlanEntries } from "./backlog_state.js";
 import { noActiveSprint, noActiveTask, noReadyTask } from "./guidance.js";
-import { decideTaskDone } from "./pcp_done.js";
+import { decideTaskDone } from "./lifecycle.js";
 import { captureReasonRefusal, captureRefusal, closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import {

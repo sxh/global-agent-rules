@@ -67,3 +67,20 @@ test('returns fresh defaults so callers cannot share mutated state', () => {
   first.ready_tasks.push({ id: 'TX', title: 'leak' });
   assert.deepEqual(parseStack('{ nope'), EMPTY);
 });
+
+test('keeps the closing flag a closing stack carries (B042)', () => {
+  const s = parseStack(
+    JSON.stringify({
+      ...EMPTY,
+      active_stack: ['T4'],
+      active_task_id: 'T4',
+      closing_task_id: 'T4',
+    }),
+  );
+  assert.equal(s.closing_task_id, 'T4');
+});
+
+test('a legacy stack reads with no closing flag', () => {
+  const s = parseStack(fixture('legacy-missing-fields.json'));
+  assert.equal(s.closing_task_id, undefined);
+});

@@ -25,7 +25,7 @@ import type { Stack, Task } from "./state.js";
 import { commitTrailerSource, parsePcpTaskRef } from "./commit_ref.js";
 import { closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
-import { decideTaskDone } from "./pcp_done.js";
+import { decideTaskDone } from "./lifecycle.js";
 import { decideAutoCreate } from "./task_flow.js";
 import { isBashTool, isWriteTool } from "./tool_classify.js";
 import { applyUnplannedEditWarning, unplannedEditRefusal } from "./unplanned_edit.js";

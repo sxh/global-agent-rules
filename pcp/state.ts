@@ -25,6 +25,12 @@ export interface Stack {
   active_task_id: string | null;
   ready_tasks: ReadyTask[];
   last_done_ts?: number;
+  /**
+   * The active task whose done event has landed and whose closing commit has not (B042).
+   * Equals `active_task_id` while closing; null otherwise. The slot is released by
+   * `releaseTask` in lifecycle.ts, never by pcp_done itself.
+   */
+  closing_task_id?: string | null;
 }
 
 export interface PcpEvent {
