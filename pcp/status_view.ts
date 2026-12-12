@@ -4,9 +4,12 @@
 // state.ts I/O, so node could not test the formatting. The rendering moves here — pure and
 // importable — and the tools just read state and call a renderer.
 
-import type { BacklogItem, Stack, Task } from "./state.js";
+import type { BacklogItem, ReadyTask, Stack, Task } from "./state.js";
 
-export type StatusStack = Pick<Stack, "active_stack" | "active_task_id" | "ready_tasks">;
+export type StatusStack = Pick<
+  Stack,
+  "active_stack" | "active_task_id" | "ready_tasks" | "closing_task_id"
+>;
 
 function taskById(tasks: Task[], id: string): Task | undefined {
   return tasks.find((task) => task.id === id);
@@ -37,12 +40,14 @@ export function renderTasks(
   }
 
   lines.push("Current task stack:");
+  const closing = (stack.closing_task_id ?? null) === stack.active_task_id;
   for (let i = 0; i < stack.active_stack.length; i++) {
     const id = stack.active_stack[i];
     const task = taskById(tasks, id);
     const isCurrent = id === stack.active_task_id;
     const prefix = i === 0 ? "[main]" : "[sub]";
-    lines.push(`  ${prefix} ${id} ${task?.title ?? id}${isCurrent ? "  ← current" : ""}`);
+    const marker = isCurrent ? (closing ? "  ← closing (commit pending)" : "  ← current") : "";
+    lines.push(`  ${prefix} ${id} ${task?.title ?? id}${marker}`);
   }
 
   if (stack.ready_tasks.length > 0) {
@@ -54,6 +59,27 @@ export function renderTasks(
     lines.push(`📋 Backlog: ${pending.length} item(s) pending review`);
   }
 
+  return lines.join("\n");
+}
+
+/**
+ * The pcp_plan result. The tool activates the first task on the call, so there is no second
+ * confirmation to wait for: the conversation confirmed the plan before the call (B042).
+ */
+export function renderPlanLoaded(
+  created: readonly ReadyTask[],
+  activeTitle: string | null,
+): string {
+  const lines =
+    activeTitle === null
+      ? [`📋 Plan loaded (${created.length} task(s)):`]
+      : [
+          `📋 ${created.length} task(s) appended behind the active task [${activeTitle}]:`,
+        ];
+  created.forEach((task, index) => {
+    const marker = activeTitle === null && index === 0 ? "📌" : "⏳";
+    lines.push(`  ${marker} ${task.id}: ${task.title}`);
+  });
   return lines.join("\n");
 }
 

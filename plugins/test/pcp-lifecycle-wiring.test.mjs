@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+// Wiring contract for the closing phase (B042).
+//
+// The handlers live in pcp/tools.ts and pcp/hooks.ts, which node --test cannot import (they
+// pull in the plugin runtime), so the wiring is pinned by reading the source — the same
+// technique pcp-rule.test.mjs and plan-sprint-terminology.test.mjs use for prose and ids.
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (rel) => readFileSync(join(repoRoot, rel), 'utf8');
+
+const tools = () => read('pcp/tools.ts');
+const hooks = () => read('pcp/hooks.ts');
+
+test('pcp_plan does not ask for a confirmation it cannot receive', () => {
+  // The tool activates the first task on the call; the confirmation happens in conversation
+  // before the call. A "reply confirm" prompt asked for a state the plugin does not have.
+  assert.doesNotMatch(tools(), /awaiting confirmation/i);
+  assert.doesNotMatch(tools(), /reply "confirm"/i);
+});
+
+test('pcp_done marks the task closing instead of releasing the slot', () => {
+  assert.match(tools(), /markClosing\(/);
+  assert.doesNotMatch(tools(), /stack\.active_task_id = null;\s*\n\s*writeStack\(dir, stack\);\s*\n\s*\n\s*const pending = getPendingBacklog/);
+});
+
+test('the commit hook releases a closing task', () => {
+  assert.match(hooks(), /isClosing\(/);
+  assert.match(hooks(), /releaseTask\(/);
+});

@@ -25,7 +25,7 @@ import type { Stack, Task } from "./state.js";
 import { commitTrailerSource, parsePcpTaskRef } from "./commit_ref.js";
 import { closeRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
-import { decideTaskDone } from "./lifecycle.js";
+import { isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
 import { decideAutoCreate } from "./task_flow.js";
 import { isBashTool, isWriteTool } from "./tool_classify.js";
 import { applyUnplannedEditWarning, unplannedEditRefusal } from "./unplanned_edit.js";
@@ -136,27 +136,10 @@ function autoDoneTask(dir: string, expectedId?: string): string | null {
   }
 
   appendEvent(dir, { e: "done", id: doneId, ts: Date.now() });
-
-  const decision = decideTaskDone(stack);
-  stack.active_stack.pop();
-
-  if (decision.kind === "sub-return") {
-    // Return to parent task (sub-task done)
-    stack.active_task_id = decision.parentId;
-  } else if (decision.kind === "advance") {
-    // Auto-advance from ready queue
-    const next = stack.ready_tasks.shift()!;
-    stack.active_stack = [next.id];
-    stack.active_task_id = next.id;
-    console.log(`[PCP] auto-advanced to ${next.id}: ${next.title}`);
-  } else {
-    stack.active_task_id = null;
-    stack.last_done_ts = Date.now();
-  }
-
+  const decision = releaseTask(stack, Date.now());
   writeStack(dir, stack);
   console.log(`[PCP] auto-done ${doneId} (git commit)`);
-  return null;
+  return `♻️ Commit closed [${doneId}] (trailer fallback). ${releaseNotice(decision)}`;
 }
 
 export interface ToolHookInput {
@@ -262,6 +245,17 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
 
         const dir = await deps.sessionDir(sessionID);
 
+        // B042: a task closed by pcp_done is released by its closing commit. The commit
+        // landed, so the slot advances now — the task stays active until this point so the
+        // commit message and handoff could be written at all.
+        const closingStack = readStack(dir);
+        if (isClosing(closingStack)) {
+          const closingId = closingStack.active_task_id;
+          const decision = releaseTask(closingStack, Date.now());
+          writeStack(dir, closingStack);
+          return `${output}\n\n✅ Commit released [${closingId}]. ${releaseNotice(decision)}`;
+        }
+
         // PCP_COMMIT_FILE_FIX (forked locally; not re-downloaded):
         // `git commit -F <file>` keeps the message out of the command string, so parse
         // the file's contents too; a bare command match misses the trailer and
@@ -281,10 +275,8 @@ export function createPcpHooks(deps: HookDeps): PcpHooks {
           return null;
         }
 
-        const refusal = autoDoneTask(dir, taskRef.id);
-        if (refusal === null) return null;
-        // Surface it in the commit's own result: the commit landed, the task did not.
-        return `${output}\n\n${refusal}`;
+        const appended = autoDoneTask(dir, taskRef.id);
+        return appended === null ? null : `${output}\n\n${appended}`;
       } catch {
         return null;
       }

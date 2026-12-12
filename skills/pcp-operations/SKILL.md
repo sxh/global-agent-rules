@@ -119,6 +119,15 @@ confirmation is the standing approval. `pcp_done` writes `WORKLOG.md`, `events.j
 individual files can silently leave `WORKLOG.md` behind (it happened on 2026-09-24, commit
 `64a60bc`). No separate bookkeeping commit is needed.
 
+**The task stays active until its commit lands.** `pcp_done` records the close and sets
+`closing_task_id`, but it does not clear `active_task_id`; the commit releases the slot and
+advances the queue. That is why the commit message, `pcp_handoff` and `pcp_capture` all work
+after the close — before this phase existed, closing the task first disarmed the write guard
+and refused exactly the writes the closing commit needs. `pcp_status` shows the task as
+`← closing (commit pending)`. A second `pcp_done` releases it without a commit, for a task
+that changed no file. (Mechanism: `pcp/lifecycle.ts` `markClosing` / `releaseTask`,
+`pcp/hooks.ts` after-tool.)
+
 As a fallback — when `pcp_done` was not called — a `git commit` auto-closes the active task
 **only** when the commit message carries an explicit trailer naming it:
 

@@ -44,9 +44,7 @@ export function decideTaskDone(
 export type ClosingStack = Pick<
   Stack,
   "active_task_id" | "active_stack" | "ready_tasks" | "closing_task_id"
->;
-
-/**
+>;/**
  * True while a task is closed but its commit has not been seen. A stale closing flag with no
  * active task is not a closing task: the slot is what the rest of the system keys on.
  */
@@ -92,4 +90,20 @@ export function releaseTask(stack: Stack, now: number): TaskDoneDecision {
   }
 
   return decision;
+}
+
+/** What the caller tells the user after a release. One wording, so no handler invents another. */
+export function releaseNotice(decision: TaskDoneDecision): string {
+  switch (decision.kind) {
+    case "sub-return":
+      return `Returned to the parent task [${decision.parentId}].`;
+    case "advance":
+      return decision.remaining > 0
+        ? `Now active: [${decision.nextId}] ${decision.nextTitle} (${decision.remaining} more task(s) queued)`
+        : `Now active: [${decision.nextId}] ${decision.nextTitle} (last planned task)`;
+    case "all-done":
+      return "No task is active; the sprint is complete.";
+    case "no-task":
+      return "No task was active.";
+  }
 }

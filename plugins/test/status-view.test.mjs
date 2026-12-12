@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderTasks, renderBacklog, renderHistory } from '../../pcp/status_view.ts';
+import { renderTasks, renderBacklog, renderHistory, renderPlanLoaded } from '../../pcp/status_view.ts';
 
 // The three read-only views (pcp_status / pcp_backlog / pcp_history) collapse into these
 // pure renderers so their formatting is testable without importing the plugin. Assert on
@@ -37,6 +37,40 @@ test('renderTasks handles no active task with a queue and backlog', () => {
   assert.match(out, /⏳ 1 queued task\(s\) waiting:/);
   assert.match(out, /Backlog has 1 item\(s\) pending review; see pcp_backlog\./);
   assert.match(out, /have the planner lay out tasks/);
+});
+
+test('renderTasks marks a closing task as awaiting its commit (B042)', () => {
+  const out = renderTasks(
+    { ...stack('T150'), closing_task_id: 'T150' },
+    [task('T150', 'Sprint')],
+    null,
+    [],
+  );
+  assert.match(out, /T150 Sprint {2}← closing \(commit pending\)/);
+  assert.doesNotMatch(out, /← current/);
+});
+
+test('renderPlanLoaded reports a loaded plan without asking for a second confirmation', () => {
+  const created = [
+    { id: 'T164', title: 'First' },
+    { id: 'T165', title: 'Second' },
+  ];
+  const out = renderPlanLoaded(created, null);
+
+  assert.match(out, /Plan loaded \(2 task\(s\)\)/);
+  assert.match(out, /📌 T164: First/);
+  assert.match(out, /⏳ T165: Second/);
+  // The plan activates on the call; there is no "confirm" state a reply could reach.
+  assert.doesNotMatch(out, /confirm/i);
+});
+
+test('renderPlanLoaded appends behind an active task instead of starting', () => {
+  const out = renderPlanLoaded([{ id: 'T170', title: 'Later' }], 'T166: In flight');
+
+  assert.match(out, /appended behind the active task \[T166: In flight\]/);
+  assert.match(out, /⏳ T170: Later/);
+  assert.doesNotMatch(out, /📌/);
+  assert.doesNotMatch(out, /confirm/i);
 });
 
 test('renderTasks prefixes the project baseline when present', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { decideTaskDone, isClosing, markClosing, releaseTask } from '../../pcp/lifecycle.ts';
+import { decideTaskDone, isClosing, markClosing, releaseTask, releaseNotice } from '../../pcp/lifecycle.ts';
 
 // B042: the slot is not released when pcp_done lands — only when its commit does. Before this,
 // pcp_done cleared active_task_id, so the write guard armed between the close and the commit and
@@ -97,8 +97,26 @@ test('releaseTask leaves an idle stack alone', () => {
   assert.equal(stack.closing_task_id, null);
 });
 
-// --- decideTaskDone: the rule releaseTask applies ---
+// --- releaseNotice: what the caller tells the user after a release ---
 
+test('releaseNotice names the parent, the queued head, or the end of the sprint', () => {
+  assert.match(
+    releaseNotice({ kind: 'sub-return', parentId: 'T4' }),
+    /T4/,
+  );
+  assert.equal(
+    releaseNotice({ kind: 'advance', nextId: 'T5', nextTitle: 'Next', remaining: 0 }),
+    'Now active: [T5] Next (last planned task)',
+  );
+  assert.equal(
+    releaseNotice({ kind: 'advance', nextId: 'T5', nextTitle: 'Next', remaining: 2 }),
+    'Now active: [T5] Next (2 more task(s) queued)',
+  );
+  assert.match(releaseNotice({ kind: 'all-done' }), /sprint is complete/i);
+  assert.match(releaseNotice({ kind: 'no-task' }), /no task/i);
+});
+
+// --- decideTaskDone: the rule releaseTask applies ---
 const info = (active_stack, ready = []) => ({
   active_stack,
   active_task_id: active_stack.length > 0 ? active_stack[active_stack.length - 1] : null,
