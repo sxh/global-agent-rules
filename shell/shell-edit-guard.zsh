@@ -28,9 +28,10 @@
 # redirect spelled inside quotes, a compound line that `cd`s before redirecting
 # (the hook sees the old working directory), or a heredoc whose redirect follows
 # the body. A gate command reached through a path (`./node_modules/.bin/quality-checks`,
-# `npm run …`) bypasses the pipe check, which matches only the command word. The
-# guard is a stop sign at the point of use, not a sandbox; review is still what
-# notices the rest.
+# `npm run …`) bypasses the pipe check, which matches only the command word, and a
+# quoted command word (`"quality-checks" status | tail`) is stripped with the rest
+# of the quoted text. The guard is a stop sign at the point of use, not a sandbox;
+# review is still what notices the rest.
 #
 # Deliberate exception, for a genuine bulk operation:
 #   ALLOW_SHELL_EDITS=1 sed -i 's/a/b/' file
@@ -138,7 +139,12 @@ bun() { _script_edit_guard bun "$@"; }
 # and `gate | tail` is refused; a redirect to a file and a command substitution
 # remain ways to capture the output, and `||` is not a pipe.
 _guard_refuses_gate_pipe() {
+    # Quoted text is data: a pipe or a gate name inside quotes is an argument, not
+    # pipeline syntax (`grep "quality-checks | tail"`, a commit message).
     local line="$1"
+    line="${line//\'*\'/}"
+    line="${line//\"*\"/}"
+
     local statement left
     # `;` and `||` begin a new command, so the gate is piped only when a `|` follows
     # it inside the same statement: `gate || true | cat` runs the gate bare, while

@@ -153,6 +153,12 @@ check "a gate followed by a new statement is not piped" 0 \
     "$(run_stderr "$GATE_PATH quality-checks tier commit; printf 'x\\n' | command cat" | command grep -c 'refused: piped gate command')"
 check "a gate piped in a later statement is still refused" 1 \
     "$(run_stderr "$GATE_PATH true; quality-checks tier commit | cat" | command grep -c 'refused: piped gate command')"
+check "gate text inside a quoted argument is data, not a pipeline" 0 \
+    "$(run_stderr 'command true "a quality-checks | b"' | command grep -c 'refused: piped gate command')"
+check "a command substitution in a piped command is not the gate piped" 0 \
+    "$(run_stderr 'command echo "$(quality-checks status)" | command cat' | command grep -c 'refused: piped gate command')"
+check "gate text inside single quotes is data too" 0 \
+    "$(run_stderr "command true 'npx quality-checks | tail'" | command grep -c 'refused: piped gate command')"
 check "the gate on the right of a pipe is untouched" 0 \
     "$(run "$GATE_PATH printf 'x\\n' | command grep -c x")"
 
