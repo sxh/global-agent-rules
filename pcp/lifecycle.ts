@@ -63,10 +63,29 @@ export function markClosing(stack: Stack): boolean {
   return true;
 }
 
+/** What the marker means when the next close asks: the commit landed, or not yet. */
+export type ClosingDisposition = "pending" | "committed";
+
+/**
+ * Whether the repo HEAD has moved since the marker was set. A moved HEAD is the
+ * marker's commit — nothing is written after a commit (B047), so the next close is
+ * where it is noticed, and it must close the task that is active rather than force a
+ * second call whose only job is to clear the marker. An unrecorded or unreadable HEAD
+ * stays "pending": the guard never spends a close on a guess.
+ */
+export function decideClosingDisposition(
+  closingHead: string | null | undefined,
+  head: string | null,
+): ClosingDisposition {
+  if (!closingHead || !head) return "pending";
+  return closingHead === head ? "pending" : "committed";
+}
+
 /** Forget the closing marker, returning the task it named (null when there was none). */
 export function clearClosing(stack: Stack): string | null {
   const id = stack.closing_task_id ?? null;
   stack.closing_task_id = null;
+  stack.closing_head = null;
   return id;
 }
 
@@ -77,6 +96,7 @@ export function clearClosing(stack: Stack): string | null {
 export function releaseTask(stack: Stack, now: number): TaskDoneDecision {
   const decision = decideTaskDone(stack);
   stack.closing_task_id = null;
+  stack.closing_head = null;
 
   if (decision.kind === "sub-return") {
     stack.active_stack.pop();

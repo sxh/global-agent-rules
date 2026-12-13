@@ -37,7 +37,8 @@ import { decideRename, renameOutcome } from "./pcp_rename.js";
 import { runReorder } from "./pcp_reorder.js";
 import { decideBacklogAction, resolvePlanEntries } from "./backlog_state.js";
 import { noActiveSprint, noActiveTask, noReadyTask } from "./guidance.js";
-import { clearClosing, isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
+import { clearClosing, decideClosingDisposition, isClosing, releaseNotice, releaseTask } from "./lifecycle.js";
+import { headCommit } from "./commit_repo.js";
 import { captureReasonRefusal, captureRefusal, closeRefusal, decisionTitleRefusal } from "./deferral.js";
 import { changedPaths } from "./changed_paths.js";
 import {
@@ -384,20 +385,29 @@ export const PCP_TOOLS: PcpTool[] = [
       "Complete the current task. Call this before the closing commit: it advances the queue and " +
       "writes the PCP state, so the commit that follows contains the final state and nothing is " +
       "written after it. A closing marker keeps writes open for the commit message and " +
-      "pcp_handoff until the next task transition; a second pcp_done clears it (a task that " +
-      "changed no file). A `PCP-Task` trailer on a commit is the fallback.",
+      "pcp_handoff until the next task transition. Once the repo HEAD has moved since the " +
+      "close, the next pcp_done notices the commit and closes the active task in that same call; " +
+      "with the HEAD unchanged it only clears the marker (a task that changed no file). " +
+      "A `PCP-Task` trailer on a commit is the fallback.",
     args: {},
     run(_args, env) {
       const dir = env.dir;
       ensureDir(dir);
       const stack = readStack(dir);
 
-      // A second pcp_done clears the marker left by the first (a task that changed no
-      // file has nothing to commit) — it must not close the task that is now active.
+      // A second pcp_done clears the marker left by the first — unless the repo HEAD has moved
+      // since the close, which is the marker's commit: then the task below is the one to close,
+      // so a sprint costs one call per task instead of two. A HEAD that did not move keeps the
+      // documented behaviour (a task that changed no file has nothing to commit).
       if (isClosing(stack)) {
+        const closingHead = stack.closing_head ?? null;
         const cleared = clearClosing(stack);
-        writeStack(dir, stack);
-        return `✅ [${cleared ?? ""}] was already closed; cleared the pending-commit marker.`;
+        const disposition = decideClosingDisposition(closingHead, headCommit(dir));
+        if (disposition === "pending") {
+          writeStack(dir, stack);
+          return `✅ [${cleared ?? ""}] was already closed; cleared the pending-commit marker.`;
+        }
+        console.log(`[PCP] the closing marker for ${cleared} is committed; closing the active task`);
       }
 
       if (!stack.active_task_id) return noActiveTask();
@@ -420,6 +430,7 @@ export const PCP_TOOLS: PcpTool[] = [
       // (the commit message, pcp_handoff, pcp_capture); the next task transition clears it.
       const decision = releaseTask(stack, Date.now());
       stack.closing_task_id = doneId;
+      stack.closing_head = headCommit(dir);
       writeStack(dir, stack);
 
       const pending = getPendingBacklog(dir);

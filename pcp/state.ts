@@ -31,6 +31,11 @@ export interface Stack {
    * `releaseTask` in lifecycle.ts, never by pcp_done itself.
    */
   closing_task_id?: string | null;
+  /**
+   * The repo HEAD when the marker was set. A different HEAD at the next close means the
+   * commit landed, so that call closes the next task instead of only clearing the marker.
+   */
+  closing_head?: string | null;
 }
 
 export interface PcpEvent {

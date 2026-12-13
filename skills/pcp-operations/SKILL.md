@@ -126,7 +126,10 @@ earlier design released the task in the commit hook, which dirtied `stack.json` 
 commit and cost a second "record the release" commit per task. The marker's only job is to keep
 the write path open between the close and the commit (the commit message, `pcp_handoff` and
 `pcp_capture` all work after `pcp_done`); the next task transition clears it, and `pcp_status`
-reports it as 🔒. A second `pcp_done` clears a marker left by a task that changed no file. The
+reports it as 🔒. Because nothing is written after the commit, the marker also records the repo
+HEAD, so the next `pcp_done` can tell whether its commit landed: a moved HEAD means it did, and
+that call closes the next task — one `pcp_done` per task, not two. A HEAD that did not move
+leaves the old behaviour: the call only clears a marker left by a task that changed no file. The
 trailer fallback is still repo-scoped: a `git -C <other>` commit, or a `cd` into another repo,
 leaves this project's state untouched. (Mechanism: `pcp/lifecycle.ts` `releaseTask` /
 `clearClosing`, `pcp/tools.ts` pcp_done, `pcp/commit_repo.ts` `sameRepo`.)

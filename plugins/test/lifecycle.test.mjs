@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clearClosing, decideTaskDone, isClosing, markClosing, releaseTask, releaseNotice } from '../../pcp/lifecycle.ts';
+import {
+  clearClosing,
+  decideClosingDisposition,
+  decideTaskDone,
+  isClosing,
+  markClosing,
+  releaseTask,
+  releaseNotice,
+} from '../../pcp/lifecycle.ts';
 
 // B042: the slot is not released when pcp_done lands — only when its commit does. Before this,
 // pcp_done cleared active_task_id, so the write guard armed between the close and the commit and
@@ -167,6 +175,26 @@ test('reports remaining 0 when the advancing task is the last', () => {
 
 test('reports all-done when there is no parent and no queue', () => {
   assert.deepEqual(decideTaskDone(info(['T150'])), { kind: 'all-done' });
+});
+
+// The marker outlives the commit by design (B047: nothing is written after the commit), so the
+// next pcp_done has to tell "the commit landed, close the next task in this same call" from "no
+// commit has been made yet, only clear the marker". The stack records the repo HEAD at close
+// time; a HEAD that has moved since is the commit. Without this, every task in a sprint cost a
+// second pcp_done that only said "already closed".
+
+test('the marker is pending while the repo HEAD has not moved since the close', () => {
+  assert.equal(decideClosingDisposition('a'.repeat(40), 'a'.repeat(40)), 'pending');
+});
+
+test('the marker is committed once the repo HEAD has moved', () => {
+  assert.equal(decideClosingDisposition('a'.repeat(40), 'b'.repeat(40)), 'committed');
+});
+
+test('an unrecorded or unreadable HEAD is pending, never a guess', () => {
+  assert.equal(decideClosingDisposition(undefined, 'b'.repeat(40)), 'pending');
+  assert.equal(decideClosingDisposition(null, 'b'.repeat(40)), 'pending');
+  assert.equal(decideClosingDisposition('a'.repeat(40), null), 'pending');
 });
 
 test('does not mutate the stack it is given', () => {

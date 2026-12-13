@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { repoRoot, sameRepo } from '../../pcp/commit_repo.ts';
+import { headCommit, repoRoot, sameRepo } from '../../pcp/commit_repo.ts';
 import { commitTargetDir } from '../../pcp/shell_command.ts';
 
 // B042: the release trigger must match the repo that owns the state. The hook used to release
@@ -81,4 +82,14 @@ test('separators inside quotes do not split the command, and a newline does', ()
 test('a command with no commit reports the session directory', () => {
   assert.equal(commitTargetDir('git status', SESSION), SESSION);
   assert.equal(commitTargetDir('', SESSION), SESSION);
+});
+
+test('headCommit reads the HEAD of the repo it is given', () => {
+  // The stack records this at close time; a later read that differs is the commit.
+  const here = fileURLToPath(new URL('../..', import.meta.url));
+  assert.match(headCommit(here) ?? '', /^[0-9a-f]{40}$/);
+});
+
+test('headCommit reports null outside a repo rather than throwing', () => {
+  assert.equal(headCommit(mkdtempSync(join(tmpdir(), 'pcp-nogit-'))), null);
 });
