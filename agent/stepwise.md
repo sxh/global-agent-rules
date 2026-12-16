@@ -71,7 +71,7 @@ instruction.
 
 Every commit, sprint or not:
 - the pre-commit gate passes (lint, type-check, tests, coverage, integration/e2e, build/smoke);
-- the eight-axis review is run on the change and its result reported;
+- the nine-axis review is run on the change and its result reported;
 - no commit on a red gate and no bypass flag.
 
 ### 4. Coverage gate before commit

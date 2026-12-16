@@ -139,11 +139,11 @@ Rules:
 - [ ] Ambiguous items were escalated to the user rather than guessed
 - [ ] Lint, tests, and coverage gate pass in full
 - [ ] Each backlog item closed (`pcp_backlog_done` / `pcp_dismiss`) with its verdict recorded
-- [ ] The change passed the `code-review-and-quality` eight-axis review before the commit proposal
+- [ ] The change passed the `code-review-and-quality` nine-axis review before the commit proposal
 
 ## Relationship to Other Skills
 
-- **code-review-and-quality** — produces reviews (the eight axes) that become this skill's input;
+- **code-review-and-quality** — produces reviews (the nine axes) that become this skill's input;
   also run it on your own fix before proposing the commit.
 - **xp-craftsman** — the TDD loop used to fix every valid defect/behavior change.
 - **pcp-operations** — owns the backlog lifecycle: capture the feedback, close each item with its

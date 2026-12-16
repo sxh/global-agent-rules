@@ -7,7 +7,7 @@ description: Conducts multi-axis code review. Use before merging any change. Use
 
 ## Overview
 
-Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers eight axes: correctness, readability, architecture, security, performance, accessibility, test quality, and quality-gate integrity.
+Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers nine axes: correctness, readability, beauty, architecture, security, performance, accessibility, test quality, and quality-gate integrity.
 
 **The approval standard:** Approve a change when it definitely improves overall code health, even if it isn't perfect. Perfect code doesn't exist — the goal is continuous improvement. Don't block a change because it isn't exactly how you would have written it. If it improves the codebase and follows the project's conventions, approve it.
 
@@ -19,7 +19,7 @@ Multi-dimensional code review with quality gates. Every change gets reviewed bef
 - When refactoring existing code
 - After any bug fix (review both the fix and the regression test)
 
-## The Eight-Axis Review
+## The Nine-Axis Review
 
 Every review evaluates code across these dimensions:
 
@@ -48,7 +48,21 @@ Can another engineer (or agent) understand this code without the author explaini
 - **Is a new conditional bolted onto an unrelated flow?** That's a design smell, not a nit — push the logic into its own helper, state, or policy instead of tangling an existing path.
 - **Do repeated conditionals on the same shape appear?** They signal a missing model or dispatcher. A "temporary" branch is usually permanent debt.
 
-### 3. Architecture
+### 3. Beauty (Human Craft)
+
+Does the code read as something a human made with care, or as something emitted? Readability asks "can I understand it?"; beauty asks "do I enjoy reading it, and does it repay the attention?" These signals are not taste: each names a cost the reader pays.
+
+- **Say each fact once, in its home.** Rationale told in two docblocks (a migration and its script, a comment and the incident record) will drift. State the invariant in the code, name the single home for the history (incident, ADR, docblock) and point at it — never retell it. Prose duplication is duplication: the second telling is a missing reference.
+- **A comment answers "why is this line here?", not "what happened last month".** A six-line incident history above a one-line function is a smell; keep the invariant and the pointer. Fix stale wording in comments while you are there ("route tests" that are not route tests).
+- **Names state the behaviour; they do not argue the case.** A test name is the guarantee ("builds the player view's hash URL"), not its defence ("…never a path that needs the SPA fallback"). The assertion and the incident record hold the argument.
+- **Every branch must be reachable and have a reason the reader can see.** A defensive guard that repeats what the query/filter already guarantees — whose only test feeds an impossible response — stops the reader and hides the real contract. Delete it (one source of truth) or write the one-clause reason.
+- **One thought per unit.** Repeated arrange/dispose boilerplate in sibling tests hides the assertion; extract a small helper so each test's single variable is visible. A call wrapped across three lines because of a long literal reads heavier than the same call with a local `USAGE` constant.
+- **Vocabulary is consistent across the change.** One phrase for the same fact, date or field across code, comments, tests and docs — not four paraphrases.
+- **The reader should be able to quote it.** Would you show this function or test as an example of how to write it? If you would apologise for a comment, a name or a branch before showing it, fix it.
+
+A beauty finding is Nit only when the cost is genuinely taste; when it makes the reader reconcile two copies, decode an unexplained branch, or skip boilerplate, say what the reader pays (duplicated rationale that must be kept in sync is Required, however small).
+
+### 4. Architecture
 
 Does the change fit the system's design?
 
@@ -64,7 +78,7 @@ Does the change fit the system's design?
 - **Are the contracts of the types and ports it touches still honoured?** For every override or adapter implementing a port, apply the variance rule — preconditions weakened, postconditions strengthened, invariants preserved, never the reverse. A boundary that silently accepts or returns a value outside its contract is a finding. See `design-by-contract`.
 - **Does this change add a capability that needs a new deployment grant?** A new mail send, datastore, queue, or external service needs an IAM link/permission in the infrastructure config; verify the grant, not just the code path. A capability added in code without its infrastructure grant works in unit tests and fails in production.
 
-### 4. Security
+### 5. Security
 
 For detailed security guidance, see `security-and-hardening`. Does the change introduce vulnerabilities?
 
@@ -77,7 +91,7 @@ For detailed security guidance, see `security-and-hardening`. Does the change in
 - Is data from external sources (APIs, logs, user content, config files) treated as untrusted?
 - Are external data flows validated at system boundaries before use in logic or rendering?
 
-### 5. Performance
+### 6. Performance
 
 For detailed profiling and optimization, see `performance-optimization`. Does the change introduce performance problems?
 
@@ -88,7 +102,7 @@ For detailed profiling and optimization, see `performance-optimization`. Does th
 - Any missing pagination on list endpoints?
 - Any large objects created in hot paths?
 
-### 6. Accessibility
+### 7. Accessibility
 
 Does the change work for keyboard, screen-reader, and assistive-technology users? This axis is not optional for UI changes — focus management and ARIA break in ways unit tests often cannot see (see Test Quality below for the environment-limitation caveat).
 
@@ -103,7 +117,7 @@ Does the change work for keyboard, screen-reader, and assistive-technology users
 - Are layout/typography properties in CSS, not inline styles (except genuinely dynamic values)?
 - Do buttons have explicit `type` attributes so they don't default to submit?
 
-### 7. Test Quality
+### 8. Test Quality
 
 Do the tests actually protect the behavior, or just pass? A green suite is not evidence of correctness if the tests are tautological, leaky, or blind to their environment.
 
@@ -121,7 +135,7 @@ Do the tests actually protect the behavior, or just pass? A green suite is not e
 
 For UI/desktop apps: unit tests are necessary but not sufficient — a smoke test must verify the app builds, launches, and renders.
 
-### 8. Quality-Gate Integrity
+### 9. Quality-Gate Integrity
 
 Does the project actually enforce its quality gates, or only describe them? A gate that is missing, stubbed, or silently disabled is worse than no gate — it manufactures false confidence, and it is the root enabler of silent defect accumulation.
 
@@ -219,23 +233,24 @@ Tests reveal intent and coverage:
 
 ### Step 3: Review the Implementation
 
-Walk through the code with the eight axes in mind:
+Walk through the code with the nine axes in mind:
 
 ```
 For each file changed:
 1. Correctness: Does this code do what the test says it should?
 2. Readability: Can I understand this without help?
-3. Architecture: Does this fit the system?
-4. Security: Any vulnerabilities?
-5. Performance: Any bottlenecks?
-6. Accessibility: Is it usable by keyboard/screen-reader users with managed focus?
-7. Test Quality: Would the tests actually fail if the behavior regressed?
-8. Quality Gates: Do the project's gates exist, run, and actually fail when they should — or is the absence explicitly excluded?
+3. Beauty: Does it read as written, not emitted — fact stated once, comments that explain the line, names that state behaviour, no branch the reader must decode?
+4. Architecture: Does this fit the system?
+5. Security: Any vulnerabilities?
+6. Performance: Any bottlenecks?
+7. Accessibility: Is it usable by keyboard/screen-reader users with managed focus?
+8. Test Quality: Would the tests actually fail if the behavior regressed?
+9. Quality Gates: Do the project's gates exist, run, and actually fail when they should — or is the absence explicitly excluded?
 ```
 
 ### Step 3b: Project-Wide Simplification Sweep (mandatory)
 
-The eight axes review the change; this step reviews the codebase the change sits in. A diff-scoped review cannot see that the fifth copy of a handler, or a sibling screen, already implements the same thing — so look outside the diff.
+The nine axes review the change; this step reviews the codebase the change sits in. A diff-scoped review cannot see that the fifth copy of a handler, or a sibling screen, already implements the same thing — so look outside the diff.
 
 - Read every changed file **in full**, not just the hunks. Duplication is a property of the whole file.
 - Run the project's structural-debt scan (if it has one); where it offers a structural report, run that too and triage the candidates. A project may also cap the structural count: a cap failure is a gate failure, while the uncapped report is review input.
@@ -391,6 +406,14 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 - [ ] Logic is straightforward
 - [ ] No unnecessary complexity
 
+### Beauty
+- [ ] Each fact stated once, in its home (no duplicated rationale across docblocks or docs)
+- [ ] Comments explain the line/invariant, not retell history that lives elsewhere
+- [ ] Names state the behaviour; test names do not argue the case
+- [ ] Every branch is reachable or its reason is stated (no unreachable defensive guard with an impossible fixture)
+- [ ] Repeated boilerplate extracted so each unit's single thought is visible
+- [ ] Vocabulary consistent across code, comments, tests and docs
+
 ### Architecture
 - [ ] Follows existing patterns
 - [ ] No unnecessary coupling or dependencies
@@ -459,10 +482,10 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 
 - For detailed security review guidance, see `references/security-checklist.md`
 - For performance review checks, see `references/performance-checklist.md`
-- **structural-debt-auditor** — this skill reviews the *diff* (eight axes on the change) plus Step 3b's per-change simplification sweep; structural-debt-auditor is the deeper *structure between diffs* pass (missing abstractions across the whole codebase). Run both: Step 3b per change, structural-debt-auditor on cadence/layer-touch. This skill's Architecture axis ratifies the existing baseline; structural-debt-auditor measures the baseline itself.
+- **structural-debt-auditor** — this skill reviews the *diff* (nine axes on the change) plus Step 3b's per-change simplification sweep; structural-debt-auditor is the deeper *structure between diffs* pass (missing abstractions across the whole codebase). Run both: Step 3b per change, structural-debt-auditor on cadence/layer-touch. This skill's Architecture axis ratifies the existing baseline; structural-debt-auditor measures the baseline itself.
 - **project-scaffold** — defines the required gates (start.sh, pre-commit hook, CI) that the Quality-Gate Integrity axis verifies.
 - **design-by-contract** — the contract discipline (preconditions, postconditions, invariants, and the LSP variance rule) applied in the Architecture and Test Quality axes.
-- **boundary-contracts** — the edge/relationship layer the eight axes lack: derive which boundaries a change touches, require each to be BOUND by one executable contract that spans both real sides, and gate it. The axes judge nodes; this judges edges.
+- **boundary-contracts** — the edge/relationship layer the nine axes lack: derive which boundaries a change touches, require each to be BOUND by one executable contract that spans both real sides, and gate it. The axes judge nodes; this judges edges.
 
 ## Common Rationalizations
 
@@ -481,6 +504,7 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 | "I'll upgrade everything in one PR to save time" | A bulk bump that breaks the build hides which package did it. One dependency per change keeps the cause and the revert clean. |
 | "The gate is disabled for now to avoid noise" | A disabled gate is the root enabler of silent defect accumulation — the fix is re-enabling with proper scoping, not documenting intent. |
 | "The hook is in the repo, so it's enforced" | Presence is not enforcement. Verify it runs, and that it fails when it should. |
+| "Beauty is subjective — it's just a comment or a test name" | Beauty here is the reader's cost, not taste: a fact told twice drifts, an unexplained branch stops the reader, boilerplate hides the assertion. State the cost; only then is it a Nit. |
 
 ## Red Flags
 
@@ -503,6 +527,10 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 - A gate that exists in name only (stubbed script, workflow that never triggers, threshold set below the measured value)
 - A missing gate with no recorded exclusion
 - A gate disabled "temporarily" with no re-enable path
+- The same rationale written twice (docblock and script, comment and incident) so the copies will drift
+- An unexplained defensive branch the reader must decode, or a test feeding a response the real dependency cannot produce
+- Test names or comments that argue their justification instead of stating the behaviour
+- Boilerplate in a test that buries the one assertion it makes
 
 ## Verification
 

@@ -35,7 +35,7 @@ visible, and a proposal offers only choices where both answers are defensible.
 experimenting. Commit only verified work whose gates pass.
 
 **Review before every commit** — Before every commit (or every commit proposal, outside a
-sprint), run the eight-axis `skills/code-review-and-quality/SKILL.md` review on the change and
+sprint), run the nine-axis `skills/code-review-and-quality/SKILL.md` review on the change and
 state the result in the task report or proposal: which axes passed and which findings were
 addressed. A finding against the
 change you are committing is a blocker — fix it before the commit; it is never deferred (only
