@@ -58,6 +58,7 @@ Does the code read as something a human made with care, or as something emitted?
 - **Every branch must be reachable and have a reason the reader can see.** A defensive guard that repeats what the query/filter already guarantees — whose only test feeds an impossible response — stops the reader and hides the real contract. Delete it (one source of truth) or write the one-clause reason.
 - **One thought per unit.** Repeated arrange/dispose boilerplate in sibling tests hides the assertion; extract a small helper so each test's single variable is visible. A call wrapped across three lines because of a long literal reads heavier than the same call with a local `USAGE` constant.
 - **Vocabulary is consistent across the change.** One phrase for the same fact, date or field across code, comments, tests and docs — not four paraphrases.
+- **A finding cites the current file:line.** Re-read the line before naming it: a premise already fixed at HEAD (a call the formatter keeps on one line, a renamed file) is withdrawn at capture, not carried into the backlog as a task someone must first disprove.
 - **The reader should be able to quote it.** Would you show this function or test as an example of how to write it? If you would apologise for a comment, a name or a branch before showing it, fix it.
 
 A beauty finding is Nit only when the cost is genuinely taste; when it makes the reader reconcile two copies, decode an unexplained branch, or skip boilerplate, say what the reader pays (duplicated rationale that must be kept in sync is Required, however small).
