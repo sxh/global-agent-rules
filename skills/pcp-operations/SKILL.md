@@ -201,6 +201,24 @@ what fail after close; the full suite, integration, e2e and build can stay with 
 changed-lines check is the one that fails most often after close, because it judges new branches
 that the happy-path test never reaches — error paths, cancel paths, and the second arm of a guard.
 
+When the gate has a staged-tree receipt (`quality-checks receipt write|check`), record it after
+staging so the commit hook reuses the pre-close run instead of rerunning the full tier: after
+`pcp_done` and `git add` (including the whole `.opencode/pcp`), run the full gates once, then
+`npx --no-install quality-checks receipt write`, then commit — the hook prints
+`commit tier: this exact staged tree already passed` (rpg_prep_tool, 2026-12-24). Any further
+staged edit changes the tree hash and invalidates the receipt.
+
+## TDD RED receipt before an implementation-and-test commit
+
+A test and the code it tests written in one turn has no observed RED. `scripts/tdd-red.sh <test
+files>` runs the active task's new or changed test files and, when they fail, writes the output,
+exit code and base commit to `.opencode/pcp/red/<task>.json`; a passing run is refused. The
+commit-msg gate `scripts/check-red-receipt.sh` refuses a commit that changes implementation and
+tests together unless a receipt for the current HEAD covers every staged test file. Copy both
+from `scripts/` here into the project (they assume `.opencode/pcp/stack.json` and
+`packages/|scripts/|hooks/` paths) and add `["bash", "scripts/check-red-receipt.sh"]` to the
+message tier (rpg_prep_tool, 2026-12-24).
+
 ## Cross-repo work commits its state in the state's repo
 
 The PCP state lives under the session directory's `.opencode/pcp/`, which may be a different git

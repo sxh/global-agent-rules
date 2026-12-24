@@ -29,6 +29,15 @@ This skill is **ours**: written for this project by its agent, owned and maintai
 | **Milestone / pre-release** | Scan whole repo with a hard threshold |
 | **After any extraction/refactor** | Scan to verify ratio dropped, not rose |
 
+### Gate the baseline, not the ratio
+
+Wire the scan into the push tier (CI runs the same tier) with a **signature baseline**, not
+`--fail-on`: a ratio's denominator grows with the file count, so a fixed threshold lets a single
+new duplicate fall below it. `scripts/check-structural-debt.mjs` (copied from rpg_prep_tool,
+2026-12-24) runs the vendored scanner with `--json`, fails on any `pattern_signature` not in
+`scripts/structural-debt-baseline.json`, and fails on stale baseline entries so the list only
+shrinks. Keep the baseline empty when possible.
+
 ## How It Works
 
 ### 1. The Continuous Signal (coverage-analog)
