@@ -95,7 +95,7 @@ A process's PID entry existing is not the same as the process running: `kill -0`
 
 ### Enumerate Dependent Tests Before Changing Shared Behavior
 
-Before changing behavior at a shared seam (a command type, an error message, a default value, a response shape), grep the test suite for assertions on the old literal, command, or message and fold those updates into the same change. A 2026-09-11 PR switched `PutCommand`→`UpdateCommand` and sanitized 5xx response bodies; each broke a dependent test the targeted run did not cover, surfacing only at the full gate.
+Before changing behavior at a shared seam (a command type, an error message, a default value, a response shape), grep the test suite for assertions on the old literal, command, or message and fold those updates into the same change. A 2026-09-11 PR switched `PutCommand`→`UpdateCommand` and sanitized 5xx response bodies; each broke a dependent test the targeted run did not cover, surfacing only at the full gate. Include inline JSON stubs keyed by the endpoint route or response field names — grep the route string and the old field names across every test file, not only the files that import the changed type; a 2026-12-24 cleanup contract change left `SessionPlanningPage.test.tsx`'s inline propose stub on the old shape, which only the full coverage run found.
 
 ### A Rendered Model Needs a Test Per Collection and Per Surface
 
